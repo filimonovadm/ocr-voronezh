@@ -3,17 +3,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Mail, Lock, User as UserIcon, Phone, MapPin } from "lucide-react";
+import { ArrowRight, Mail, Lock, User as UserIcon, MapPin } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/auth";
 import { citiesApi } from "@/api/endpoints";
 import { AuthShell } from "@/components/layout/AuthShell";
 
 const schema = z.object({
-  firstName: z.string().min(2, "Введите имя"),
-  lastName: z.string().min(2, "Введите фамилию"),
+  firstName: z.string().min(1, "Введите имя"),
+  lastName: z.string().optional(),
   email: z.string().email("Введите корректный email"),
-  phone: z.string().optional(),
   cityId: z.string().min(1, "Выберите город"),
   password: z.string().min(4, "Минимум 4 символа"),
 });
@@ -29,7 +28,7 @@ export function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm<RegisterForm>({
     resolver: zodResolver(schema),
-    defaultValues: { firstName: "", lastName: "", email: "", phone: "", cityId: "msk", password: "" },
+    defaultValues: { firstName: "", lastName: "", email: "", cityId: "", password: "" },
   });
 
   async function onSubmit(values: RegisterForm) {
@@ -55,20 +54,13 @@ export function RegisterPage() {
         </div>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-3 animate-fade-up">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="section-label mb-1.5 block">ИМЯ</label>
-              <div className="relative">
-                <UserIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
-                <input className="input-base pl-10" placeholder="Иван" {...reg("firstName")} />
-              </div>
-              {errors.firstName && <p className="text-xs text-danger mt-1.5">{errors.firstName.message}</p>}
+          <div>
+            <label className="section-label mb-1.5 block">ИМЯ</label>
+            <div className="relative">
+              <UserIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
+              <input className="input-base pl-10" placeholder="Иван Воин" {...reg("firstName")} />
             </div>
-            <div>
-              <label className="section-label mb-1.5 block">ФАМИЛИЯ</label>
-              <input className="input-base" placeholder="Воин" {...reg("lastName")} />
-              {errors.lastName && <p className="text-xs text-danger mt-1.5">{errors.lastName.message}</p>}
-            </div>
+            {errors.firstName && <p className="text-xs text-danger mt-1.5">{errors.firstName.message}</p>}
           </div>
 
           <div>
@@ -78,14 +70,6 @@ export function RegisterPage() {
               <input type="email" className="input-base pl-10" placeholder="warrior@hero.ru" {...reg("email")} />
             </div>
             {errors.email && <p className="text-xs text-danger mt-1.5">{errors.email.message}</p>}
-          </div>
-
-          <div>
-            <label className="section-label mb-1.5 block">ТЕЛЕФОН</label>
-            <div className="relative">
-              <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
-              <input type="tel" className="input-base pl-10" placeholder="+7 (999) 123-45-67" {...reg("phone")} />
-            </div>
           </div>
 
           <div>

@@ -1,0 +1,5 @@
+folder_id            = "b1g7scs6lgrf9ijk4dff"
+sa_key_file          = "../sa-key.json"
+jwt_secret           = "your-jwt-secret-here"
+google_client_id     = "your-google-client-id.apps.googleusercontent.com"
+google_client_secret = "GOCSPX-your-google-secret"

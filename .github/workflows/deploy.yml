@@ -1,0 +1,136 @@
+name: Deploy to Yandex Cloud
+
+on:
+  push:
+    branches: [main]
+
+env:
+  YC_FOLDER_ID: b1g7scs6lgrf9ijk4dff
+  YC_REGISTRY: crpdhn2sdv42n950jo8l
+  BACKEND_IMAGE: cr.yandex/crpdhn2sdv42n950jo8l/heroleague-backend
+  CONTAINER_ID: bbaoa8u0si8nb2b4ii0i
+  S3_BUCKET: heroleaguetraining
+  S3_ENDPOINT: https://storage.yandexcloud.net
+
+jobs:
+  deploy-backend:
+    name: Build & Deploy Backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript
+        run: npm run build
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Yandex Container Registry
+        run: |
+          echo '${{ secrets.YC_SA_KEY_JSON }}' | docker login \
+            --username json_key \
+            --password-stdin \
+            cr.yandex
+
+      - name: Build & push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          platforms: linux/amd64
+          tags: ${{ env.BACKEND_IMAGE }}:${{ github.sha }},${{ env.BACKEND_IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deploy to Serverless Container
+        run: |
+          # Install yc CLI
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -a
+          export PATH="$HOME/yandex-cloud/bin:$PATH"
+
+          # Auth with SA key
+          echo '${{ secrets.YC_SA_KEY_JSON }}' > /tmp/sa-key.json
+          yc config set service-account-key /tmp/sa-key.json
+          yc config set folder-id ${{ env.YC_FOLDER_ID }}
+
+          # Deploy new revision
+          yc serverless container revision deploy \
+            --container-id ${{ env.CONTAINER_ID }} \
+            --image ${{ env.BACKEND_IMAGE }}:${{ github.sha }} \
+            --cores 1 \
+            --memory 512MB \
+            --concurrency 16 \
+            --execution-timeout 30s \
+            --service-account-id ${{ secrets.YC_SA_ID }} \
+            --environment JWT_SECRET=${{ secrets.JWT_SECRET }} \
+            --environment YDB_ENDPOINT=${{ secrets.YDB_ENDPOINT }} \
+            --environment YDB_DATABASE=${{ secrets.YDB_DATABASE }} \
+            --environment SA_KEY_B64=${{ secrets.SA_KEY_B64 }} \
+            --environment NODE_ENV=production \
+            --environment GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
+            --environment GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
+
+          rm -f /tmp/sa-key.json
+
+  deploy-frontend:
+    name: Build & Deploy Frontend
+    runs-on: ubuntu-latest
+    needs: deploy-backend
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build frontend
+        env:
+          VITE_API_URL: https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net/api
+          VITE_USE_MOCK: "false"
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+        run: npm run build
+
+      - name: Upload to Object Storage
+        run: |
+          pip install awscli --quiet
+          aws configure set aws_access_key_id ${{ secrets.YC_S3_KEY_ID }}
+          aws configure set aws_secret_access_key ${{ secrets.YC_S3_KEY_SECRET }}
+          aws configure set region ru-central1
+
+          aws s3 sync dist/ s3://${{ env.S3_BUCKET }}/ \
+            --endpoint-url ${{ env.S3_ENDPOINT }} \
+            --acl public-read \
+            --delete \
+            --cache-control "public,max-age=31536000,immutable" \
+            --exclude "index.html"
+
+          # index.html — no cache (for SPA routing)
+          aws s3 cp dist/index.html s3://${{ env.S3_BUCKET }}/index.html \
+            --endpoint-url ${{ env.S3_ENDPOINT }} \
+            --acl public-read \
+            --cache-control "no-cache,no-store,must-revalidate" \
+            --content-type "text/html"

@@ -66,16 +66,14 @@ export const authApi = {
     email: string;
     password: string;
     firstName: string;
-    lastName: string;
-    phone?: string;
+    lastName?: string;
     cityId?: string;
   }): Promise<AuthResponse> {
     return withFallback(
       async () => (await apiClient.post<AuthResponse>("/auth/register", {
         email: payload.email,
         password: payload.password,
-        name: `${payload.firstName} ${payload.lastName}`.trim(),
-        phone: payload.phone,
+        name: [payload.firstName, payload.lastName].filter(Boolean).join(" "),
         city: payload.cityId,
       })).data,
       async () => {
@@ -85,8 +83,7 @@ export const authApi = {
           id: `u-${Date.now()}`,
           email: payload.email,
           firstName: payload.firstName,
-          lastName: payload.lastName,
-          phone: payload.phone,
+          lastName: payload.lastName ?? "",
           cityId: payload.cityId || MOCK_USER.cityId,
         };
         return { user, token: `mock-token-${user.id}-${Date.now()}` };

@@ -15,8 +15,7 @@ interface AuthState {
     email: string;
     password: string;
     firstName: string;
-    lastName: string;
-    phone?: string;
+    lastName?: string;
     cityId?: string;
   }) => Promise<User>;
   logout: () => void;
@@ -55,9 +54,12 @@ export const useAuthStore = create<AuthState>()(
         try {
           const user = await authApi.me();
           set({ user });
-        } catch {
-          set({ user: null, token: null, isAuthenticated: false });
-          setToken(null);
+        } catch (err) {
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          if (status === 401) {
+            set({ user: null, token: null, isAuthenticated: false });
+            setToken(null);
+          }
         }
       },
 

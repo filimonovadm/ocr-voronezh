@@ -4,8 +4,9 @@ import { Calendar, RefreshCw, Sparkles } from "lucide-react";
 import { sessionsApi } from "@/api/endpoints";
 import { useCityStore } from "@/store/city";
 import type { Difficulty, SessionType } from "@/types";
-import { cn, getWeekStrip, isSameDay, ruDayShort } from "@/lib/utils";
-import { SessionCard } from "@/components/session/SessionCard";
+import { cn, ruDayShort } from "@/lib/utils";
+import { WeekStrip } from "@/components/schedule/WeekStrip";
+import { ScheduleSessionCard } from "@/components/schedule/ScheduleSessionCard";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
 
@@ -38,8 +39,6 @@ export function SchedulePage() {
   const [difficulty, setDifficulty] = useState<Difficulty | "all">("all");
   const [onlyAvailable, setOnlyAvailable] = useState(false);
 
-  const weekDays = useMemo(() => getWeekStrip(selectedDate), [selectedDate]);
-
   const filters = useMemo(
     () => ({
       cityId: cityId === "all" ? undefined : cityId,
@@ -56,11 +55,32 @@ export function SchedulePage() {
     queryFn: () => sessionsApi.list(filters),
   });
 
+  const sortedSessions = useMemo(
+    () =>
+      [...sessions].sort(
+        (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
+      ),
+    [sessions],
+  );
+
+  const hasActiveFilters = type !== "all" || difficulty !== "all" || onlyAvailable;
+  const handleResetFilters = () => {
+    setType("all");
+    setDifficulty("all");
+    setOnlyAvailable(false);
+  };
+
   return (
     <div className="page-pad">
       <div className="flex items-end justify-between mb-3 animate-fade-up">
         <div>
-          <div className="section-label mb-1">{ruDayShort(selectedDate)} • {selectedDate.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}</div>
+          <div className="section-label mb-1">
+            {ruDayShort(selectedDate)} •{" "}
+            {selectedDate.toLocaleDateString("ru-RU", {
+              day: "numeric",
+              month: "long",
+            })}
+          </div>
           <h1 className="h-display text-display-md text-ink leading-[0.95]">
             РАС<span className="text-primary">ПИ</span>САНИЕ
           </h1>
@@ -77,40 +97,18 @@ export function SchedulePage() {
         </button>
       </div>
 
-      <div className="flex gap-2 overflow-x-auto hide-scrollbar -mx-4 px-4 pb-2 mb-3 snap-x snap-mandatory">
-        {weekDays.map((d, i) => {
-          const active = isSameDay(d, selectedDate);
-          const today = isSameDay(d, new Date());
-          return (
-            <button
-              key={i}
-              onClick={() => setSelectedDate(d)}
-              className={cn(
-                "snap-start flex flex-col items-center justify-center min-w-[56px] py-3 rounded-2xl border transition shrink-0 animate-fade-up",
-                active
-                  ? "bg-gradient-primary border-primary text-white shadow-glow-sm"
-                  : "bg-surface-raised border-surface-border text-ink-dim hover:bg-surface-hover",
-              )}
-              style={{ animationDelay: `${i * 20}ms` }}
-            >
-              <span className={cn("text-[10px] font-bold uppercase tracking-wider", active ? "text-white/80" : "text-ink-muted")}>
-                {ruDayShort(d)}
-              </span>
-              <span className={cn("h-display text-xl leading-none mt-1", active ? "text-white" : "text-ink")}>
-                {d.getDate()}
-              </span>
-              {today && !active && <span className="h-1 w-1 rounded-full bg-primary mt-1.5" />}
-            </button>
-          );
-        })}
-      </div>
+      <WeekStrip
+        selectedDate={selectedDate}
+        onSelect={setSelectedDate}
+        className="mb-4"
+      />
 
-      <div className="flex gap-1.5 overflow-x-auto hide-scrollbar -mx-4 px-4 pb-2 mb-2">
+      <div className="flex gap-1.5 overflow-x-auto hide-scrollbar -mx-6 md:-mx-8 px-6 md:px-8 pb-2 mb-2">
         {TYPE_CHIPS.map((c) => (
           <button
             key={c.value}
             onClick={() => setType(c.value)}
-            className={cn("chip", type === c.value && "chip-active")}
+            className={cn("chip shrink-0", type === c.value && "chip-active")}
           >
             {c.label}
           </button>
@@ -143,7 +141,12 @@ export function SchedulePage() {
               : "bg-surface-raised text-ink-dim border-surface-border hover:bg-surface-hover",
           )}
         >
-          <span className={cn("h-3 w-5 rounded-full p-0.5 transition", onlyAvailable ? "bg-success" : "bg-surface-hover")}>
+          <span
+            className={cn(
+              "h-3 w-5 rounded-full p-0.5 transition",
+              onlyAvailable ? "bg-success" : "bg-surface-hover",
+            )}
+          >
             <span
               className={cn(
                 "h-2 w-2 rounded-full bg-white transition-transform",
@@ -157,23 +160,19 @@ export function SchedulePage() {
 
       {isLoading ? (
         <SkeletonList count={4} />
-      ) : sessions.length === 0 ? (
+      ) : sortedSessions.length === 0 ? (
         <EmptyState
           icon={Calendar}
           title="Нет тренировок"
           description={
-            type !== "all" || difficulty !== "all" || onlyAvailable
+            hasActiveFilters
               ? "Попробуй сбросить фильтры — возможно, что-то найдётся."
               : "На этот день тренировок не запланировано."
           }
           action={
-            (type !== "all" || difficulty !== "all" || onlyAvailable) && (
+            hasActiveFilters && (
               <button
-                onClick={() => {
-                  setType("all");
-                  setDifficulty("all");
-                  setOnlyAvailable(false);
-                }}
+                onClick={handleResetFilters}
                 className="btn-ghost text-sm py-2.5 px-5"
               >
                 <Sparkles className="inline-block h-4 w-4 mr-1.5" />
@@ -184,8 +183,8 @@ export function SchedulePage() {
         />
       ) : (
         <div className="space-y-2.5">
-          {sessions.map((s, i) => (
-            <SessionCard key={s.id} session={s} delay={i * 40} />
+          {sortedSessions.map((s, i) => (
+            <ScheduleSessionCard key={s.id} session={s} delay={i * 40} />
           ))}
         </div>
       )}

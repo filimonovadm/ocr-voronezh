@@ -31,8 +31,15 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 30_000,
       refetchOnWindowFocus: false,
-      retry: 1,
+      retry: (failureCount, error) => {
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        const isAuthError = status === 401 || status === 403;
+        return !isAuthError && failureCount < 2;
+      },
       retryDelay: (attemptIndex) => Math.min(1000 * Math.pow(2, attemptIndex), 30000),
+    },
+    mutations: {
+      retry: 0,
     },
   },
 });
