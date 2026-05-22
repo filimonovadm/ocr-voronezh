@@ -18,6 +18,7 @@ interface AuthState {
     lastName?: string;
     cityId?: string;
   }) => Promise<User>;
+  loginWithToken: (token: string) => Promise<void>;
   logout: () => void;
   refreshMe: () => Promise<void>;
   setHydrated: () => void;
@@ -43,6 +44,18 @@ export const useAuthStore = create<AuthState>()(
         setToken(token);
         set({ user, token, isAuthenticated: true });
         return user;
+      },
+
+      async loginWithToken(token: string) {
+        setToken(token);
+        set({ token, isAuthenticated: true });
+        try {
+          const user = await authApi.me();
+          set({ user });
+        } catch {
+          setToken(null);
+          set({ token: null, isAuthenticated: false });
+        }
       },
 
       logout() {

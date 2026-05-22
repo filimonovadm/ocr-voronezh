@@ -65,7 +65,7 @@ function RouteFallback() {
 }
 
 export function App() {
-  const { isAuthenticated, isHydrating, logout, token, refreshMe } = useAuthStore();
+  const { isAuthenticated, isHydrating, logout, token, refreshMe, loginWithToken } = useAuthStore();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -78,10 +78,18 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const hash = window.location.hash;
+    const tokenMatch = hash.match(/[?&]token=([^&]+)/);
+    if (tokenMatch) {
+      loginWithToken(tokenMatch[1]).then(() => {
+        window.location.hash = "#/schedule";
+      });
+      return;
+    }
     if (token && !isHydrating) {
       refreshMe();
     }
-  }, [token, isHydrating, refreshMe]);
+  }, [token, isHydrating, refreshMe, loginWithToken]);
 
   useEffect(() => {
     const handleUnauthorized = () => {

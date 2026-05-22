@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import fastifyJwt from '@fastify/jwt';
 import fastifyCors from '@fastify/cors';
 import { authRoutes } from './routes/auth';
+import { oauthRoutes } from './routes/oauth';
 import { scheduleRoutes } from './routes/schedule';
 import { bookingRoutes } from './routes/bookings';
 import { trainerRoutes } from './routes/trainers';
@@ -38,6 +39,7 @@ app.register(fastifyCors, {
 app.register(fastifyJwt, { secret: JWT_SECRET });
 
 app.register(authRoutes, { prefix: '/api/auth' });
+app.register(oauthRoutes, { prefix: '/api/auth' });
 app.register(scheduleRoutes, { prefix: '/api/schedule' });
 app.register(bookingRoutes, { prefix: '/api/bookings' });
 app.register(trainerRoutes, { prefix: '/api/trainers' });
