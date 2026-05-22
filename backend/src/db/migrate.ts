@@ -1,0 +1,202 @@
+import { getDriver } from './client';
+
+const tables: Record<string, string> = {
+  cities: `
+    CREATE TABLE cities (
+      id Utf8,
+      name Utf8 NOT NULL,
+      timezone Utf8 NOT NULL,
+      is_active Bool NOT NULL,
+      PRIMARY KEY (id)
+    );
+  `,
+  users: `
+    CREATE TABLE users (
+      id Utf8,
+      email Utf8,
+      phone Utf8,
+      password_hash Utf8 NOT NULL,
+      name Utf8 NOT NULL,
+      city Utf8,
+      level Utf8,
+      avatar_url Utf8,
+      role Utf8 NOT NULL,
+      created_at Uint64 NOT NULL,
+      updated_at Uint64 NOT NULL,
+      PRIMARY KEY (id)
+    );
+  `,
+  trainers: `
+    CREATE TABLE trainers (
+      id Utf8,
+      user_id Utf8 NOT NULL,
+      name Utf8 NOT NULL,
+      bio Utf8,
+      city Utf8 NOT NULL,
+      specializations Json,
+      titles Json,
+      photo_url Utf8,
+      rating Double,
+      reviews_count Uint32,
+      is_active Bool NOT NULL,
+      created_at Uint64 NOT NULL,
+      PRIMARY KEY (id)
+    );
+  `,
+  trainer_reviews: `
+    CREATE TABLE trainer_reviews (
+      id Utf8,
+      trainer_id Utf8 NOT NULL,
+      user_id Utf8 NOT NULL,
+      rating Uint8 NOT NULL,
+      comment Utf8,
+      created_at Uint64 NOT NULL,
+      PRIMARY KEY (id)
+    );
+  `,
+  venues: `
+    CREATE TABLE venues (
+      id Utf8,
+      name Utf8 NOT NULL,
+      city Utf8 NOT NULL,
+      address Utf8 NOT NULL,
+      lat Double,
+      lng Double,
+      photos Json,
+      created_at Uint64 NOT NULL,
+      PRIMARY KEY (id)
+    );
+  `,
+  sessions: `
+    CREATE TABLE sessions (
+      id Utf8,
+      type Utf8 NOT NULL,
+      discipline Utf8 NOT NULL,
+      difficulty Utf8 NOT NULL,
+      trainer_id Utf8 NOT NULL,
+      venue_id Utf8 NOT NULL,
+      title Utf8 NOT NULL,
+      description Utf8,
+      start_time Uint64 NOT NULL,
+      duration_minutes Uint32 NOT NULL,
+      capacity Uint32 NOT NULL,
+      spots_taken Uint32 NOT NULL,
+      city Utf8 NOT NULL,
+      price Uint64 NOT NULL,
+      status Utf8 NOT NULL,
+      created_at Uint64 NOT NULL,
+      PRIMARY KEY (id)
+    );
+  `,
+  bookings: `
+    CREATE TABLE bookings (
+      id Utf8,
+      user_id Utf8 NOT NULL,
+      session_id Utf8 NOT NULL,
+      booker_user_id Utf8 NOT NULL,
+      status Utf8 NOT NULL,
+      payment_id Utf8,
+      rating Uint8,
+      review Utf8,
+      created_at Uint64 NOT NULL,
+      PRIMARY KEY (id)
+    );
+  `,
+  subscriptions: `
+    CREATE TABLE subscriptions (
+      id Utf8,
+      user_id Utf8 NOT NULL,
+      type Utf8 NOT NULL,
+      name Utf8 NOT NULL,
+      level Utf8 NOT NULL,
+      status Utf8 NOT NULL,
+      balance Uint32 NOT NULL,
+      starts_at Uint64 NOT NULL,
+      expires_at Uint64 NOT NULL,
+      frozen_at Uint64,
+      frozen_until Uint64,
+      created_at Uint64 NOT NULL,
+      PRIMARY KEY (id)
+    );
+  `,
+  payments: `
+    CREATE TABLE payments (
+      id Utf8,
+      user_id Utf8 NOT NULL,
+      booking_id Utf8,
+      amount Uint64 NOT NULL,
+      currency Utf8 NOT NULL,
+      method Utf8 NOT NULL,
+      status Utf8 NOT NULL,
+      yookassa_payment_id Utf8,
+      created_at Uint64 NOT NULL,
+      PRIMARY KEY (id)
+    );
+  `,
+  family_members: `
+    CREATE TABLE family_members (
+      id Utf8,
+      owner_user_id Utf8 NOT NULL,
+      member_user_id Utf8 NOT NULL,
+      relationship Utf8,
+      created_at Uint64 NOT NULL,
+      PRIMARY KEY (id)
+    );
+  `,
+  news: `
+    CREATE TABLE news (
+      id Utf8,
+      title Utf8 NOT NULL,
+      body Utf8 NOT NULL,
+      image_url Utf8,
+      type Utf8 NOT NULL,
+      city Utf8,
+      published_at Uint64 NOT NULL,
+      created_at Uint64 NOT NULL,
+      PRIMARY KEY (id)
+    );
+  `,
+  push_tokens: `
+    CREATE TABLE push_tokens (
+      id Utf8,
+      user_id Utf8 NOT NULL,
+      token Utf8 NOT NULL,
+      platform Utf8 NOT NULL,
+      created_at Uint64 NOT NULL,
+      PRIMARY KEY (id)
+    );
+  `,
+};
+
+async function main(): Promise<void> {
+  const driver = await getDriver();
+
+  await driver.queryClient.do({
+    fn: async (session) => {
+      for (const [name, ddl] of Object.entries(tables)) {
+        try {
+          const result = await session.execute({ text: ddl.trim() });
+          // Drain the stream
+          for await (const _ of result.resultSets) { /* no rows for DDL */ }
+          await result.opFinished;
+          console.log(`Table '${name}' created`);
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          if (message.includes('already exists') || message.includes('AlreadyExists')) {
+            console.log(`Table '${name}' already exists, skipping`);
+          } else {
+            throw err;
+          }
+        }
+      }
+    },
+  });
+
+  console.log('Migration complete');
+  process.exit(0);
+}
+
+main().catch((err) => {
+  console.error('Migration failed:', err);
+  process.exit(1);
+});

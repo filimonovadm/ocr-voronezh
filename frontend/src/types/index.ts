@@ -1,0 +1,159 @@
+export type Role = "user" | "admin" | "trainer";
+
+export type SessionType =
+  | "running"
+  | "functional"
+  | "ocr"
+  | "yoga"
+  | "stretching"
+  | "strength"
+  | "trail"
+  | "other";
+
+export type Difficulty = "light" | "medium" | "hard";
+
+export type BookingStatus =
+  | "booked"
+  | "waitlisted"
+  | "cancelled"
+  | "attended"
+  | "no_show";
+
+export type SubscriptionStatus = "active" | "frozen" | "expired" | "pending";
+
+export type NewsType = "news" | "promo" | "offer";
+
+export interface City {
+  id: string;
+  name: string;
+}
+
+export interface Venue {
+  id: string;
+  name: string;
+  cityId: string;
+  cityName?: string;
+  address: string;
+}
+
+export interface User {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone?: string;
+  role: Role;
+  cityId?: string;
+  avatarUrl?: string;
+  balance: number;
+  bonusBalance: number;
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  user: User;
+  token: string;
+}
+
+export interface Trainer {
+  id: string;
+  firstName: string;
+  lastName: string;
+  avatarUrl?: string;
+  cityId: string;
+  cityName?: string;
+  bio?: string;
+  titles?: string[];
+  specializations: SessionType[];
+  rating?: number;
+  reviewsCount?: number;
+}
+
+export interface TrainingSession {
+  id: string;
+  title: string;
+  type: SessionType;
+  discipline: string;
+  difficulty: Difficulty;
+  trainerId: string;
+  trainer?: Trainer;
+  venueId: string;
+  venue?: Venue;
+  cityId: string;
+  startsAt: string;
+  durationMin: number;
+  capacity: number;
+  bookedCount: number;
+  waitlistCount?: number;
+  price: number;
+  description?: string;
+  isUserBooked?: boolean;
+  isUserWaitlisted?: boolean;
+}
+
+export interface Booking {
+  id: string;
+  sessionId: string;
+  session?: TrainingSession;
+  userId: string;
+  status: BookingStatus;
+  createdAt: string;
+  rating?: number;
+  reviewText?: string;
+}
+
+export interface Subscription {
+  id: string;
+  userId: string;
+  name: string;
+  level: string;
+  status: SubscriptionStatus;
+  expiresAt: string;
+  sessionsLeft?: number;
+  sessionsTotal?: number;
+  frozenUntil?: string;
+}
+
+export interface FamilyMember {
+  id: string;
+  firstName: string;
+  lastName: string;
+  relation?: string;
+  age?: number;
+}
+
+export interface NewsItem {
+  id: string;
+  title: string;
+  body: string;
+  type: NewsType;
+  cityId?: string;
+  imageUrl?: string;
+  publishedAt: string;
+}
+
+export interface Review {
+  id: string;
+  userId: string;
+  userName?: string;
+  trainerId?: string;
+  sessionId?: string;
+  rating: number;
+  text: string;
+  createdAt: string;
+}
+
+export interface AdminStats {
+  totalUsers: number;
+  sessionsToday: number;
+  bookingsToday: number;
+  recentBookings: Booking[];
+}
+
+export interface ScheduleFilters {
+  cityId?: string;
+  type?: SessionType | "all";
+  difficulty?: Difficulty | "all";
+  onlyAvailable?: boolean;
+  date?: string;
+}

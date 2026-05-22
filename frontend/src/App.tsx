@@ -1,0 +1,140 @@
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { Suspense, lazy, useEffect } from "react";
+import { useAuthStore } from "@/store/auth";
+import { MobileShell } from "@/components/layout/MobileShell";
+import { LoginPage } from "@/pages/LoginPage";
+import { SchedulePage } from "@/pages/SchedulePage";
+
+const RegisterPage = lazy(() => import("@/pages/RegisterPage").then((m) => ({ default: m.RegisterPage })));
+const SessionDetailPage = lazy(() =>
+  import("@/pages/SessionDetailPage").then((m) => ({ default: m.SessionDetailPage })),
+);
+const TrainersPage = lazy(() => import("@/pages/TrainersPage").then((m) => ({ default: m.TrainersPage })));
+const TrainerProfilePage = lazy(() =>
+  import("@/pages/TrainerProfilePage").then((m) => ({ default: m.TrainerProfilePage })),
+);
+const MyBookingsPage = lazy(() => import("@/pages/MyBookingsPage").then((m) => ({ default: m.MyBookingsPage })));
+const ProfilePage = lazy(() => import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
+const NewsPage = lazy(() => import("@/pages/NewsPage").then((m) => ({ default: m.NewsPage })));
+const NewsDetailPage = lazy(() => import("@/pages/NewsDetailPage").then((m) => ({ default: m.NewsDetailPage })));
+const AdminDashboard = lazy(() =>
+  import("@/pages/admin/AdminDashboard").then((m) => ({ default: m.AdminDashboard })),
+);
+const CreateSessionPage = lazy(() =>
+  import("@/pages/admin/CreateSessionPage").then((m) => ({ default: m.CreateSessionPage })),
+);
+const CreateTrainerPage = lazy(() =>
+  import("@/pages/admin/CreateTrainerPage").then((m) => ({ default: m.CreateTrainerPage })),
+);
+const CreateNewsPage = lazy(() =>
+  import("@/pages/admin/CreateNewsPage").then((m) => ({ default: m.CreateNewsPage })),
+);
+
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isHydrating } = useAuthStore();
+  if (isHydrating) return <FullScreenLoader />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+
+function RequireAdmin({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, user, isHydrating } = useAuthStore();
+  if (isHydrating) return <FullScreenLoader />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (user?.role !== "admin") return <Navigate to="/schedule" replace />;
+  return <>{children}</>;
+}
+
+function FullScreenLoader() {
+  return (
+    <div className="mobile-shell flex items-center justify-center min-h-screen">
+      <div className="relative">
+        <div className="absolute inset-0 bg-gradient-primary blur-2xl opacity-50 rounded-full" />
+        <div className="relative h-12 w-12 rounded-full border-4 border-surface-border border-t-primary animate-spin" />
+      </div>
+    </div>
+  );
+}
+
+function RouteFallback() {
+  return (
+    <div className="page-pad flex items-center justify-center min-h-[60vh]">
+      <div className="h-10 w-10 rounded-full border-4 border-surface-border border-t-primary animate-spin" />
+    </div>
+  );
+}
+
+export function App() {
+  const { isAuthenticated, isHydrating, logout, token, refreshMe } = useAuthStore();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const onResize = () => {
+      document.documentElement.style.setProperty("--vh", `${window.innerHeight * 0.01}px`);
+    };
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    if (token && !isHydrating) {
+      refreshMe();
+    }
+  }, [token, isHydrating, refreshMe]);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      logout();
+      navigate("/login", { replace: true });
+    };
+    window.addEventListener("hl:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("hl:unauthorized", handleUnauthorized);
+  }, [logout, navigate]);
+
+  if (isHydrating) return <FullScreenLoader />;
+
+  return (
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
+        <Route path="/login" element={isAuthenticated ? <Navigate to="/schedule" replace /> : <LoginPage />} />
+        <Route path="/register" element={isAuthenticated ? <Navigate to="/schedule" replace /> : <RegisterPage />} />
+
+        <Route
+          path="/"
+          element={
+            <RequireAuth>
+              <MobileShell />
+            </RequireAuth>
+          }
+        >
+          <Route index element={<Navigate to="/schedule" replace />} />
+          <Route path="schedule" element={<SchedulePage />} />
+          <Route path="schedule/:id" element={<SessionDetailPage />} />
+          <Route path="trainers" element={<TrainersPage />} />
+          <Route path="trainers/:id" element={<TrainerProfilePage />} />
+          <Route path="my-bookings" element={<MyBookingsPage />} />
+          <Route path="news" element={<NewsPage />} />
+          <Route path="news/:id" element={<NewsDetailPage />} />
+          <Route path="profile" element={<ProfilePage />} />
+        </Route>
+
+        <Route
+          path="/admin"
+          element={
+            <RequireAdmin>
+              <MobileShell />
+            </RequireAdmin>
+          }
+        >
+          <Route index element={<AdminDashboard />} />
+          <Route path="sessions/new" element={<CreateSessionPage />} />
+          <Route path="trainers/new" element={<CreateTrainerPage />} />
+          <Route path="news/new" element={<CreateNewsPage />} />
+        </Route>
+
+        <Route path="*" element={<Navigate to="/schedule" replace />} />
+      </Routes>
+    </Suspense>
+  );
+}

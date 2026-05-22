@@ -1,0 +1,402 @@
+import { apiClient } from "./client";
+import type {
+  AdminStats,
+  AuthResponse,
+  Booking,
+  BookingStatus,
+  City,
+  FamilyMember,
+  NewsItem,
+  NewsType,
+  Review,
+  ScheduleFilters,
+  Subscription,
+  Trainer,
+  TrainingSession,
+  User,
+  Venue,
+} from "@/types";
+import {
+  MOCK_ADMIN,
+  MOCK_ADMIN_STATS,
+  MOCK_BOOKINGS,
+  MOCK_CITIES,
+  MOCK_FAMILY,
+  MOCK_NEWS,
+  MOCK_REVIEWS,
+  MOCK_SESSIONS,
+  MOCK_SUBSCRIPTIONS,
+  MOCK_TRAINERS,
+  MOCK_USER,
+  MOCK_VENUES,
+} from "./mockData";
+
+const USE_MOCK = (import.meta.env.VITE_USE_MOCK || "true") !== "false";
+
+async function withFallback<T>(
+  call: () => Promise<T>,
+  fallback: () => T | Promise<T>,
+): Promise<T> {
+  if (USE_MOCK) {
+    return Promise.resolve(fallback());
+  }
+  try {
+    return await call();
+  } catch {
+    return Promise.resolve(fallback());
+  }
+}
+
+function delay(ms = 250) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+export const authApi = {
+  async login(email: string, password: string): Promise<AuthResponse> {
+    return withFallback(
+      async () => (await apiClient.post<AuthResponse>("/auth/login", { email, password })).data,
+      async () => {
+        await delay(400);
+        const user = email.startsWith("admin") ? MOCK_ADMIN : { ...MOCK_USER, email };
+        return { user, token: `mock-token-${user.id}-${Date.now()}` };
+      },
+    );
+  },
+  async register(payload: {
+    email: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    phone?: string;
+    cityId?: string;
+  }): Promise<AuthResponse> {
+    return withFallback(
+      async () => (await apiClient.post<AuthResponse>("/auth/register", {
+        email: payload.email,
+        password: payload.password,
+        name: `${payload.firstName} ${payload.lastName}`.trim(),
+        phone: payload.phone,
+        city: payload.cityId,
+      })).data,
+      async () => {
+        await delay(400);
+        const user: User = {
+          ...MOCK_USER,
+          id: `u-${Date.now()}`,
+          email: payload.email,
+          firstName: payload.firstName,
+          lastName: payload.lastName,
+          phone: payload.phone,
+          cityId: payload.cityId || MOCK_USER.cityId,
+        };
+        return { user, token: `mock-token-${user.id}-${Date.now()}` };
+      },
+    );
+  },
+  async me(): Promise<User> {
+    return withFallback(
+      async () => (await apiClient.get<User>("/auth/me")).data,
+      async () => MOCK_USER,
+    );
+  },
+};
+
+export const citiesApi = {
+  async list(): Promise<City[]> {
+    return withFallback(
+      async () => (await apiClient.get<City[]>("/cities")).data,
+      async () => MOCK_CITIES,
+    );
+  },
+};
+
+export const venuesApi = {
+  async list(cityId?: string): Promise<Venue[]> {
+    return withFallback(
+      async () => (await apiClient.get<Venue[]>("/venues", { params: { cityId } })).data,
+      async () => (cityId ? MOCK_VENUES.filter((v) => v.cityId === cityId) : MOCK_VENUES),
+    );
+  },
+};
+
+export const sessionsApi = {
+  async list(filters: ScheduleFilters = {}): Promise<TrainingSession[]> {
+    return withFallback(
+      async () => (await apiClient.get<TrainingSession[]>("/schedule", { params: filters })).data,
+      async () => {
+        let list = [...MOCK_SESSIONS];
+        if (filters.cityId) list = list.filter((s) => s.cityId === filters.cityId);
+        if (filters.type && filters.type !== "all") list = list.filter((s) => s.type === filters.type);
+        if (filters.difficulty && filters.difficulty !== "all")
+          list = list.filter((s) => s.difficulty === filters.difficulty);
+        if (filters.onlyAvailable) list = list.filter((s) => s.bookedCount < s.capacity);
+        if (filters.date) {
+          const target = new Date(filters.date);
+          list = list.filter((s) => {
+            const d = new Date(s.startsAt);
+            return (
+              d.getFullYear() === target.getFullYear() &&
+              d.getMonth() === target.getMonth() &&
+              d.getDate() === target.getDate()
+            );
+          });
+        }
+        return list.sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+      },
+    );
+  },
+
+  async getById(id: string): Promise<TrainingSession | undefined> {
+    return withFallback(
+      async () => (await apiClient.get<TrainingSession>(`/schedule/${id}`)).data,
+      async () => MOCK_SESSIONS.find((s) => s.id === id),
+    );
+  },
+
+  async create(payload: Partial<TrainingSession>): Promise<TrainingSession> {
+    return withFallback(
+      async () => (await apiClient.post<TrainingSession>("/schedule", payload)).data,
+      async () => {
+        await delay(400);
+        const created: TrainingSession = {
+          id: `s-${Date.now()}`,
+          title: payload.title || "Новая тренировка",
+          type: payload.type || "functional",
+          discipline: payload.discipline || "",
+          difficulty: payload.difficulty || "medium",
+          trainerId: payload.trainerId || MOCK_TRAINERS[0].id,
+          trainer: MOCK_TRAINERS.find((t) => t.id === payload.trainerId) || MOCK_TRAINERS[0],
+          venueId: payload.venueId || MOCK_VENUES[0].id,
+          venue: MOCK_VENUES.find((v) => v.id === payload.venueId) || MOCK_VENUES[0],
+          cityId: payload.cityId || MOCK_VENUES[0].cityId,
+          startsAt: payload.startsAt || new Date().toISOString(),
+          durationMin: payload.durationMin || 60,
+          capacity: payload.capacity || 15,
+          bookedCount: 0,
+          price: payload.price || 1000,
+          description: payload.description,
+        };
+        return created;
+      },
+    );
+  },
+};
+
+export const bookingsApi = {
+  async my(status?: BookingStatus | "upcoming" | "past" | "waitlisted"): Promise<Booking[]> {
+    return withFallback(
+      async () => (await apiClient.get<Booking[]>("/bookings/my", { params: { status } })).data,
+      async () => {
+        const all = [...MOCK_BOOKINGS];
+        if (!status) return all;
+        if (status === "upcoming") {
+          return all.filter(
+            (b) =>
+              b.status === "booked" &&
+              b.session &&
+              new Date(b.session.startsAt).getTime() > Date.now(),
+          );
+        }
+        if (status === "waitlisted") return all.filter((b) => b.status === "waitlisted");
+        if (status === "past") {
+          return all.filter(
+            (b) =>
+              b.status === "attended" ||
+              b.status === "no_show" ||
+              (b.session && new Date(b.session.startsAt).getTime() < Date.now() && b.status === "booked"),
+          );
+        }
+        return all.filter((b) => b.status === status);
+      },
+    );
+  },
+
+  async create(sessionId: string): Promise<Booking> {
+    return withFallback(
+      async () => (await apiClient.post<Booking>(`/bookings`, { sessionId })).data,
+      async () => {
+        await delay(400);
+        const session = MOCK_SESSIONS.find((s) => s.id === sessionId);
+        const status: BookingStatus =
+          session && session.bookedCount >= session.capacity ? "waitlisted" : "booked";
+        return {
+          id: `b-${Date.now()}`,
+          sessionId,
+          session,
+          userId: MOCK_USER.id,
+          status,
+          createdAt: new Date().toISOString(),
+        };
+      },
+    );
+  },
+
+  async cancel(bookingId: string): Promise<void> {
+    return withFallback(
+      async () => {
+        await apiClient.delete(`/bookings/${bookingId}`);
+      },
+      async () => {
+        await delay(300);
+      },
+    );
+  },
+
+  async review(bookingId: string, rating: number, text: string): Promise<void> {
+    return withFallback(
+      async () => {
+        await apiClient.post(`/bookings/${bookingId}/review`, { rating, text });
+      },
+      async () => {
+        await delay(300);
+        void bookingId;
+        void rating;
+        void text;
+      },
+    );
+  },
+};
+
+export const trainersApi = {
+  async list(filters: { cityId?: string; specialization?: string } = {}): Promise<Trainer[]> {
+    return withFallback(
+      async () => (await apiClient.get<Trainer[]>("/trainers", { params: filters })).data,
+      async () => {
+        let list = [...MOCK_TRAINERS];
+        if (filters.cityId) list = list.filter((t) => t.cityId === filters.cityId);
+        if (filters.specialization)
+          list = list.filter((t) =>
+            t.specializations.includes(filters.specialization as Trainer["specializations"][number]),
+          );
+        return list;
+      },
+    );
+  },
+
+  async getById(id: string): Promise<Trainer | undefined> {
+    return withFallback(
+      async () => (await apiClient.get<Trainer>(`/trainers/${id}`)).data,
+      async () => MOCK_TRAINERS.find((t) => t.id === id),
+    );
+  },
+
+  async upcomingSessions(trainerId: string): Promise<TrainingSession[]> {
+    return withFallback(
+      async () => (await apiClient.get<TrainingSession[]>(`/trainers/${trainerId}/sessions`)).data,
+      async () =>
+        MOCK_SESSIONS.filter((s) => s.trainerId === trainerId)
+          .filter((s) => new Date(s.startsAt).getTime() > Date.now())
+          .slice(0, 5),
+    );
+  },
+
+  async reviews(trainerId: string): Promise<Review[]> {
+    return withFallback(
+      async () => (await apiClient.get<Review[]>(`/trainers/${trainerId}/reviews`)).data,
+      async () => MOCK_REVIEWS.filter((r) => r.trainerId === trainerId),
+    );
+  },
+
+  async create(payload: Partial<Trainer>): Promise<Trainer> {
+    return withFallback(
+      async () => (await apiClient.post<Trainer>("/trainers", payload)).data,
+      async () => {
+        await delay(400);
+        return {
+          id: `t-${Date.now()}`,
+          firstName: payload.firstName || "Новый",
+          lastName: payload.lastName || "Тренер",
+          cityId: payload.cityId || MOCK_CITIES[0].id,
+          bio: payload.bio,
+          titles: payload.titles || [],
+          specializations: payload.specializations || ["functional"],
+          rating: 5,
+          reviewsCount: 0,
+        };
+      },
+    );
+  },
+};
+
+export const subscriptionsApi = {
+  async my(): Promise<Subscription[]> {
+    return withFallback(
+      async () => (await apiClient.get<Subscription[]>("/subscriptions/my")).data,
+      async () => MOCK_SUBSCRIPTIONS,
+    );
+  },
+  async freeze(id: string): Promise<Subscription> {
+    return withFallback(
+      async () => (await apiClient.post<Subscription>(`/subscriptions/${id}/freeze`)).data,
+      async () => {
+        await delay(300);
+        return { ...MOCK_SUBSCRIPTIONS[0], status: "frozen", id };
+      },
+    );
+  },
+  async unfreeze(id: string): Promise<Subscription> {
+    return withFallback(
+      async () => (await apiClient.post<Subscription>(`/subscriptions/${id}/unfreeze`)).data,
+      async () => {
+        await delay(300);
+        return { ...MOCK_SUBSCRIPTIONS[0], status: "active", id, frozenUntil: undefined };
+      },
+    );
+  },
+};
+
+export const familyApi = {
+  async my(): Promise<FamilyMember[]> {
+    return withFallback(
+      async () => (await apiClient.get<FamilyMember[]>("/family")).data,
+      async () => MOCK_FAMILY,
+    );
+  },
+};
+
+export const newsApi = {
+  async list(filters: { type?: NewsType | "all"; cityId?: string } = {}): Promise<NewsItem[]> {
+    return withFallback(
+      async () => (await apiClient.get<NewsItem[]>("/news", { params: filters })).data,
+      async () => {
+        let list = [...MOCK_NEWS];
+        if (filters.type && filters.type !== "all") list = list.filter((n) => n.type === filters.type);
+        if (filters.cityId) list = list.filter((n) => !n.cityId || n.cityId === filters.cityId);
+        return list.sort(
+          (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
+        );
+      },
+    );
+  },
+  async getById(id: string): Promise<NewsItem | undefined> {
+    return withFallback(
+      async () => (await apiClient.get<NewsItem>(`/news/${id}`)).data,
+      async () => MOCK_NEWS.find((n) => n.id === id),
+    );
+  },
+  async create(payload: Partial<NewsItem>): Promise<NewsItem> {
+    return withFallback(
+      async () => (await apiClient.post<NewsItem>("/news", payload)).data,
+      async () => {
+        await delay(300);
+        return {
+          id: `n-${Date.now()}`,
+          title: payload.title || "Новость",
+          body: payload.body || "",
+          type: payload.type || "news",
+          cityId: payload.cityId,
+          publishedAt: new Date().toISOString(),
+        };
+      },
+    );
+  },
+};
+
+export const adminApi = {
+  async stats(): Promise<AdminStats> {
+    return withFallback(
+      async () => (await apiClient.get<AdminStats>("/admin/stats")).data,
+      async () => MOCK_ADMIN_STATS,
+    );
+  },
+};
