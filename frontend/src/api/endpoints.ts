@@ -268,7 +268,24 @@ export const trainersApi = {
     return withFallback(
       async () => {
         const data = (await apiClient.get(`/trainers/${id}`)).data as Record<string, unknown>;
-        return (data.trainer ? data.trainer : data) as Trainer;
+        const raw = (data.trainer ?? data) as Record<string, unknown>;
+        const parseJsonArray = (v: unknown): string[] => {
+          if (Array.isArray(v)) return v as string[];
+          if (typeof v === "string") { try { return JSON.parse(v); } catch { return []; } }
+          return [];
+        };
+        const name = (raw.name as string | undefined) ?? "";
+        const parts = name.trim().split(/\s+/);
+        return {
+          ...raw,
+          firstName: raw.firstName ?? parts[0] ?? "",
+          lastName: raw.lastName ?? (parts.slice(1).join(" ") || parts[0]) ?? "",
+          avatarUrl: raw.photo_url ?? raw.avatarUrl ?? null,
+          cityId: raw.city ?? raw.cityId ?? "",
+          reviewsCount: raw.reviews_count ?? raw.reviewsCount ?? 0,
+          specializations: parseJsonArray(raw.specializations),
+          titles: parseJsonArray(raw.titles),
+        } as unknown as Trainer;
       },
       async () => MOCK_TRAINERS.find((t) => t.id === id),
     );
