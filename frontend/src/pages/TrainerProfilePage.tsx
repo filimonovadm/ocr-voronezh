@@ -101,7 +101,7 @@ export function TrainerProfilePage() {
       <div className="mb-4 animate-fade-up" style={{ animationDelay: "60ms" }}>
         <div className="section-label mb-2 px-1">СПЕЦИАЛИЗАЦИИ</div>
         <div className="flex flex-wrap gap-1.5">
-          {trainer.specializations.map((s) => (
+          {(trainer.specializations ?? []).map((s) => (
             <span
               key={s}
               className="px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider bg-surface-card text-ink border border-surface-border"

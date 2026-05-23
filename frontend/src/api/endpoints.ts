@@ -266,7 +266,10 @@ export const trainersApi = {
 
   async getById(id: string): Promise<Trainer | undefined> {
     return withFallback(
-      async () => (await apiClient.get<Trainer>(`/trainers/${id}`)).data,
+      async () => {
+        const data = (await apiClient.get(`/trainers/${id}`)).data as Record<string, unknown>;
+        return (data.trainer ? data.trainer : data) as Trainer;
+      },
       async () => MOCK_TRAINERS.find((t) => t.id === id),
     );
   },
