@@ -381,6 +381,10 @@ export const newsApi = {
       },
     );
   },
+  async syncTelegram(): Promise<{ synced: number; total: number; message?: string }> {
+    if (USE_MOCK) return { synced: 0, total: 0, message: 'Mock mode' };
+    return (await apiClient.post<{ synced: number; total: number; message?: string }>("/news/sync/telegram")).data;
+  },
 };
 
 export const adminApi = {

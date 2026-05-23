@@ -10,8 +10,6 @@ import {
   MapPin,
   RefreshCw,
   Users,
-  LayoutGrid,
-  Rows3,
 } from "lucide-react";
 import { apiClient } from "@/api/client";
 import { bookingsApi, sessionsApi } from "@/api/endpoints";
@@ -32,8 +30,23 @@ import {
 
 const MSK_TZ = "Europe/Moscow";
 const RU_DAYS_SHORT = ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"] as const;
-const RU_DAYS_MON_FIRST = ["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС"] as const;
-const RU_MONTHS = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"] as const;
+const RU_DAYS_HDR = ["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС"] as const;
+const RU_MONTH_NOM = [
+  "Январь",
+  "Февраль",
+  "Март",
+  "Апрель",
+  "Май",
+  "Июнь",
+  "Июль",
+  "Август",
+  "Сентябрь",
+  "Октябрь",
+  "Ноябрь",
+  "Декабрь",
+] as const;
+
+type ViewMode = "month" | "week";
 
 const USE_MOCK = (import.meta.env.VITE_USE_MOCK || "true") !== "false";
 
@@ -73,6 +86,37 @@ function buildWeek(anchor: Date): Date[] {
   });
 }
 
+function startOfMonth(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), 1);
+}
+
+function addMonths(d: Date, n: number): Date {
+  return new Date(d.getFullYear(), d.getMonth() + n, 1);
+}
+
+function buildMonthGrid(anchor: Date): Date[] {
+  const first = startOfMonth(anchor);
+  const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
+
+  const firstDow = first.getDay();
+  const startDiff = firstDow === 0 ? -6 : 1 - firstDow;
+  const start = new Date(first);
+  start.setDate(first.getDate() + startDiff);
+
+  const lastDow = last.getDay();
+  const endDiff = lastDow === 0 ? 0 : 7 - lastDow;
+  const end = new Date(last);
+  end.setDate(last.getDate() + endDiff);
+
+  const days: Date[] = [];
+  const cursor = new Date(start);
+  while (cursor <= end) {
+    days.push(new Date(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return days;
+}
+
 function mskDayKey(input: Date | string): string {
   const d = typeof input === "string" ? new Date(input) : input;
   return d.toLocaleDateString("en-CA", { timeZone: MSK_TZ });
@@ -92,19 +136,6 @@ function isSameLocalDay(a: Date, b: Date): boolean {
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate()
   );
-}
-
-function buildMonthGrid(year: number, month: number): (Date | null)[] {
-  const firstDay = new Date(year, month, 1);
-  const lastDay = new Date(year, month + 1, 0);
-  const startDow = firstDay.getDay();
-  const offset = startDow === 0 ? 6 : startDow - 1;
-  const cells: (Date | null)[] = [];
-  for (let i = 0; i < offset; i++) cells.push(null);
-  for (let d = 1; d <= lastDay.getDate(); d++) cells.push(new Date(year, month, d));
-  const remainder = cells.length % 7;
-  if (remainder !== 0) for (let i = 0; i < 7 - remainder; i++) cells.push(null);
-  return cells;
 }
 
 function spotsLabel(left: number): string {
@@ -151,42 +182,21 @@ export function SchedulePage() {
   const today = useMemo(() => startOfLocalDay(new Date()), []);
   const [selectedDate, setSelectedDate] = useState<Date>(today);
   const [weekAnchor, setWeekAnchor] = useState<Date>(today);
-  const [calendarView, setCalendarView] = useState<"month" | "week">("week");
-  const [monthAnchor, setMonthAnchor] = useState<Date>(() => {
-    const d = new Date(); d.setDate(1); return startOfLocalDay(d);
-  });
+  const [monthAnchor, setMonthAnchor] = useState<Date>(() => startOfMonth(today));
+  const [viewMode, setViewMode] = useState<ViewMode>("month");
   const [typeFilter, setTypeFilter] = useState<SessionType | "all">("all");
   const [diffFilter, setDiffFilter] = useState<Difficulty | "all">("all");
 
   const weekDays = useMemo(() => buildWeek(weekAnchor), [weekAnchor]);
-  const monthGrid = useMemo(
-    () => buildMonthGrid(monthAnchor.getFullYear(), monthAnchor.getMonth()),
-    [monthAnchor],
-  );
-
-  const monthSessionsQuery = useQuery({
-    queryKey: ["sessions-month", monthAnchor.getFullYear(), monthAnchor.getMonth(), cityId],
-    queryFn: () => sessionsApi.list({ cityId: cityId === "all" ? undefined : cityId }),
-    enabled: calendarView === "month",
-  });
-
-  const sessionsByDay = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const s of monthSessionsQuery.data ?? []) {
-      const key = mskDayKey(s.startsAt);
-      map[key] = (map[key] ?? 0) + 1;
-    }
-    return map;
-  }, [monthSessionsQuery.data]);
+  const monthGrid = useMemo(() => buildMonthGrid(monthAnchor), [monthAnchor]);
 
   const queryFilters = useMemo(
     () => ({
       cityId: cityId === "all" ? undefined : cityId,
       type: typeFilter,
       difficulty: diffFilter,
-      date: selectedDate.toISOString(),
     }),
-    [cityId, typeFilter, diffFilter, selectedDate],
+    [cityId, typeFilter, diffFilter],
   );
 
   const {
@@ -209,6 +219,15 @@ export function SchedulePage() {
           new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
       );
   }, [sessions, selectedDate]);
+
+  const sessionsByDay = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of sessions) {
+      const key = mskDayKey(s.startsAt);
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+    return map;
+  }, [sessions]);
 
   const bookMut = useMutation<Booking, unknown, BookVariables>({
     mutationFn: async ({ sessionId }) => {
@@ -235,41 +254,46 @@ export function SchedulePage() {
     },
   });
 
-  const prevWeek = () => {
-    const a = new Date(weekAnchor);
-    a.setDate(a.getDate() - 7);
-    setWeekAnchor(startOfLocalDay(a));
+  const prevPeriod = () => {
+    if (viewMode === "month") {
+      setMonthAnchor((m) => addMonths(m, -1));
+    } else {
+      const a = new Date(weekAnchor);
+      a.setDate(a.getDate() - 7);
+      setWeekAnchor(startOfLocalDay(a));
+    }
   };
 
-  const nextWeek = () => {
-    const a = new Date(weekAnchor);
-    a.setDate(a.getDate() + 7);
-    setWeekAnchor(startOfLocalDay(a));
-  };
-
-  const prevMonth = () => {
-    const a = new Date(monthAnchor);
-    a.setMonth(a.getMonth() - 1);
-    setMonthAnchor(a);
-  };
-
-  const nextMonth = () => {
-    const a = new Date(monthAnchor);
-    a.setMonth(a.getMonth() + 1);
-    setMonthAnchor(a);
-  };
-
-  const selectDayFromMonth = (d: Date) => {
-    setSelectedDate(d);
-    setWeekAnchor(d);
-    setCalendarView("week");
+  const nextPeriod = () => {
+    if (viewMode === "month") {
+      setMonthAnchor((m) => addMonths(m, 1));
+    } else {
+      const a = new Date(weekAnchor);
+      a.setDate(a.getDate() + 7);
+      setWeekAnchor(startOfLocalDay(a));
+    }
   };
 
   const jumpToToday = () => {
     setSelectedDate(today);
     setWeekAnchor(today);
-    const m = new Date(); m.setDate(1);
-    setMonthAnchor(startOfLocalDay(m));
+    setMonthAnchor(startOfMonth(today));
+  };
+
+  const openDayInWeek = (d: Date) => {
+    setSelectedDate(d);
+    setWeekAnchor(d);
+    setViewMode("week");
+  };
+
+  const switchToMonth = () => {
+    setMonthAnchor(startOfMonth(selectedDate));
+    setViewMode("month");
+  };
+
+  const switchToWeek = () => {
+    setWeekAnchor(selectedDate);
+    setViewMode("week");
   };
 
   const weekLabel = useMemo(() => {
@@ -280,6 +304,13 @@ export function SchedulePage() {
     }
     return `${ruMonthFull(first)} — ${ruMonthFull(last)} ${last.getFullYear()}`;
   }, [weekDays]);
+
+  const monthLabel = useMemo(
+    () => `${RU_MONTH_NOM[monthAnchor.getMonth()]} ${monthAnchor.getFullYear()}`,
+    [monthAnchor],
+  );
+
+  const periodLabel = viewMode === "month" ? monthLabel : weekLabel;
 
   const selectedDayLabel = useMemo(
     () =>
@@ -298,7 +329,7 @@ export function SchedulePage() {
       <header className="mb-5 md:mb-6 animate-fade-up">
         <div className="flex items-end justify-between gap-4 mb-1.5">
           <div className="min-w-0">
-            <div className="section-label mb-1.5">{weekLabel.toUpperCase()}</div>
+            <div className="section-label mb-1.5">{periodLabel.toUpperCase()}</div>
             <h1 className="h-display text-display-md md:text-display-lg text-ink leading-[0.95]">
               РАС<span className="text-primary">ПИ</span>САНИЕ
             </h1>
@@ -330,60 +361,153 @@ export function SchedulePage() {
         </div>
       </header>
 
-      <div className="sticky top-0 z-30 -mx-6 md:-mx-8 px-6 md:px-8 pt-3 pb-3 mb-4 bg-bg/85 backdrop-blur-xl border-b border-surface-border/60">
+      <div className="-mx-6 md:-mx-8 px-6 md:px-8 pt-3 pb-4 mb-4 bg-bg/85 backdrop-blur-xl border-b border-surface-border/60">
         <div className="flex items-center justify-between gap-3 mb-3">
           <button
             type="button"
-            onClick={calendarView === "week" ? prevWeek : prevMonth}
-            aria-label="Назад"
+            onClick={prevPeriod}
+            aria-label={
+              viewMode === "month" ? "Предыдущий месяц" : "Предыдущая неделя"
+            }
             className="h-9 w-9 shrink-0 rounded-full bg-surface-raised border border-surface-border flex items-center justify-center text-ink-dim hover:bg-surface-hover hover:text-ink hover:border-primary/40 transition"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
           <div className="flex-1 text-center h-display text-sm md:text-base text-ink tracking-[0.18em]">
-            {calendarView === "week"
-              ? weekLabel
-              : `${RU_MONTHS[monthAnchor.getMonth()]} ${monthAnchor.getFullYear()}`}
+            {periodLabel}
           </div>
           <button
             type="button"
-            onClick={calendarView === "week" ? nextWeek : nextMonth}
-            aria-label="Вперёд"
+            onClick={nextPeriod}
+            aria-label={
+              viewMode === "month" ? "Следующий месяц" : "Следующая неделя"
+            }
             className="h-9 w-9 shrink-0 rounded-full bg-surface-raised border border-surface-border flex items-center justify-center text-ink-dim hover:bg-surface-hover hover:text-ink hover:border-primary/40 transition"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
-          <div className="flex rounded-xl border border-surface-border overflow-hidden shrink-0 ml-1">
+        </div>
+
+        <div className="flex justify-center mb-3">
+          <div
+            role="tablist"
+            aria-label="Режим календаря"
+            className="inline-flex items-center gap-1 bg-surface-raised border border-surface-border rounded-full p-1"
+          >
             <button
               type="button"
-              onClick={() => setCalendarView("week")}
-              title="Неделя"
+              role="tab"
+              aria-selected={viewMode === "month"}
+              onClick={switchToMonth}
               className={cn(
-                "h-9 w-9 flex items-center justify-center transition",
-                calendarView === "week" ? "bg-primary text-white" : "bg-surface-raised text-ink-dim hover:bg-surface-hover"
+                "h-8 px-4 rounded-full text-[11px] font-bold uppercase tracking-[0.14em] transition",
+                viewMode === "month"
+                  ? "bg-primary text-white shadow-glow-sm"
+                  : "text-ink-dim hover:text-ink",
               )}
             >
-              <Rows3 className="h-4 w-4" />
+              Месяц
             </button>
             <button
               type="button"
-              onClick={() => setCalendarView("month")}
-              title="Месяц"
+              role="tab"
+              aria-selected={viewMode === "week"}
+              onClick={switchToWeek}
               className={cn(
-                "h-9 w-9 flex items-center justify-center transition",
-                calendarView === "month" ? "bg-primary text-white" : "bg-surface-raised text-ink-dim hover:bg-surface-hover"
+                "h-8 px-4 rounded-full text-[11px] font-bold uppercase tracking-[0.14em] transition",
+                viewMode === "week"
+                  ? "bg-primary text-white shadow-glow-sm"
+                  : "text-ink-dim hover:text-ink",
               )}
             >
-              <LayoutGrid className="h-4 w-4" />
+              Неделя
             </button>
           </div>
         </div>
 
-        {calendarView === "week" ? (
+        {viewMode === "month" ? (
+          <div className="animate-fade-up">
+            <div className="grid grid-cols-7 gap-1 md:gap-1.5 mb-1.5">
+              {RU_DAYS_HDR.map((d) => (
+                <div
+                  key={d}
+                  className="text-center text-[10px] md:text-[11px] font-bold uppercase tracking-[0.18em] text-ink-muted py-1"
+                >
+                  {d}
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-1 md:gap-1.5">
+              {monthGrid.map((d) => {
+                const inMonth = d.getMonth() === monthAnchor.getMonth();
+                const isToday = isSameLocalDay(d, today);
+                const active = isSameLocalDay(d, selectedDate);
+                const count = sessionsByDay.get(mskDayKey(d)) ?? 0;
+                return (
+                  <button
+                    key={d.toISOString()}
+                    type="button"
+                    onClick={() => openDayInWeek(d)}
+                    aria-pressed={active}
+                    aria-label={d.toLocaleDateString("ru-RU", {
+                      day: "numeric",
+                      month: "long",
+                    })}
+                    className={cn(
+                      "relative aspect-square flex flex-col items-center justify-center rounded-xl transition-all overflow-hidden",
+                      active
+                        ? "bg-gradient-primary border border-primary text-white shadow-glow-sm"
+                        : isToday
+                          ? "bg-surface-card border border-primary/55 text-ink hover:border-primary/80"
+                          : inMonth
+                            ? "bg-surface-card border border-surface-border text-ink hover:bg-surface-hover hover:border-primary/30"
+                            : "bg-transparent border border-surface-border/40 hover:bg-surface-raised/50",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "h-display text-base md:text-lg leading-none",
+                        active
+                          ? "text-white"
+                          : isToday
+                            ? "text-primary"
+                            : inMonth
+                              ? "text-ink"
+                              : "text-ink-muted/60",
+                      )}
+                    >
+                      {d.getDate()}
+                    </span>
+                    {count > 0 && (
+                      <div className="absolute bottom-1 md:bottom-1.5 flex items-center gap-0.5">
+                        {Array.from({ length: Math.min(count, 3) }).map(
+                          (_, j) => (
+                            <span
+                              key={j}
+                              className={cn(
+                                "h-1 w-1 rounded-full",
+                                active
+                                  ? "bg-white/85"
+                                  : inMonth
+                                    ? "bg-primary"
+                                    : "bg-primary/50",
+                              )}
+                            />
+                          ),
+                        )}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
           <div className="grid grid-cols-7 gap-1.5 md:gap-2.5">
             {weekDays.map((d, i) => {
               const active = isSameLocalDay(d, selectedDate);
               const isToday = isSameLocalDay(d, today);
+              const count = sessionsByDay.get(mskDayKey(d)) ?? 0;
               return (
                 <button
                   key={d.toISOString()}
@@ -403,62 +527,41 @@ export function SchedulePage() {
                   <span
                     className={cn(
                       "text-[10px] md:text-[11px] font-bold uppercase tracking-[0.18em]",
-                      active ? "text-white/85" : isToday ? "text-primary" : "text-ink-muted",
+                      active
+                        ? "text-white/85"
+                        : isToday
+                          ? "text-primary"
+                          : "text-ink-muted",
                     )}
                   >
                     {RU_DAYS_SHORT[d.getDay()]}
                   </span>
-                  <span className={cn("h-display text-2xl md:text-3xl leading-none mt-1.5", active ? "text-white" : "text-ink")}>
+                  <span
+                    className={cn(
+                      "h-display text-2xl md:text-3xl leading-none mt-1.5",
+                      active ? "text-white" : "text-ink",
+                    )}
+                  >
                     {d.getDate()}
                   </span>
-                  {isToday && !active && (
+                  {count > 0 && !active && (
+                    <div className="absolute bottom-1.5 flex items-center gap-0.5">
+                      {Array.from({ length: Math.min(count, 3) }).map(
+                        (_, j) => (
+                          <span
+                            key={j}
+                            className="h-1 w-1 rounded-full bg-primary"
+                          />
+                        ),
+                      )}
+                    </div>
+                  )}
+                  {isToday && !active && count === 0 && (
                     <span className="absolute bottom-1.5 h-1 w-1 rounded-full bg-primary" />
                   )}
                 </button>
               );
             })}
-          </div>
-        ) : (
-          <div>
-            <div className="grid grid-cols-7 mb-1">
-              {RU_DAYS_MON_FIRST.map((label) => (
-                <div key={label} className="text-center text-[9px] uppercase tracking-[0.15em] text-ink-muted font-bold py-1">
-                  {label}
-                </div>
-              ))}
-            </div>
-            <div className="grid grid-cols-7 gap-px">
-              {monthGrid.map((d, i) => {
-                if (!d) return <div key={`empty-${i}`} className="h-9 md:h-10" />;
-                const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-                const active = isSameLocalDay(d, selectedDate);
-                const isToday = isSameLocalDay(d, today);
-                const hasSessions = (sessionsByDay[key] ?? 0) > 0;
-                return (
-                  <button
-                    key={d.toISOString()}
-                    type="button"
-                    onClick={() => selectDayFromMonth(d)}
-                    className={cn(
-                      "relative h-9 md:h-10 flex flex-col items-center justify-center rounded-lg transition-all",
-                      active
-                        ? "bg-gradient-primary text-white shadow-glow-sm"
-                        : isToday
-                          ? "bg-surface-card border border-primary/45 text-ink"
-                          : "text-ink-dim hover:bg-surface-hover hover:text-ink",
-                    )}
-                    aria-pressed={active}
-                  >
-                    <span className={cn("text-xs md:text-sm font-semibold leading-none", active && "text-white", isToday && !active && "text-primary font-bold")}>
-                      {d.getDate()}
-                    </span>
-                    {hasSessions && (
-                      <span className={cn("h-1 w-1 rounded-full mt-0.5", active ? "bg-white/80" : "bg-primary")} />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
           </div>
         )}
       </div>

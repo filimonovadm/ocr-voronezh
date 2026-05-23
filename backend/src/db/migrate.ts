@@ -153,6 +153,7 @@ const tables: Record<string, string> = {
       city Utf8,
       published_at Uint64 NOT NULL,
       created_at Uint64 NOT NULL,
+      source_id Utf8,
       PRIMARY KEY (id)
     );
   `,
@@ -176,8 +177,7 @@ async function main(): Promise<void> {
       for (const [name, ddl] of Object.entries(tables)) {
         try {
           const result = await session.execute({ text: ddl.trim() });
-          // Drain the stream
-          for await (const _ of result.resultSets) { /* no rows for DDL */ }
+          for await (const _ of result.resultSets) { void _; }
           await result.opFinished;
           console.log(`Table '${name}' created`);
         } catch (err: unknown) {
@@ -186,6 +186,25 @@ async function main(): Promise<void> {
             console.log(`Table '${name}' already exists, skipping`);
           } else {
             throw err;
+          }
+        }
+      }
+
+      const alterStatements = [
+        'ALTER TABLE news ADD COLUMN source_id Utf8;',
+      ];
+      for (const alter of alterStatements) {
+        try {
+          const result = await session.execute({ text: alter });
+          for await (const _ of result.resultSets) { void _; }
+          await result.opFinished;
+          console.log(`ALTER OK: ${alter}`);
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          if (message.includes('already exists') || message.includes('AlreadyExists') || message.includes('column') || message.includes('Duplicate')) {
+            console.log(`ALTER skipped (already applied): ${alter}`);
+          } else {
+            console.warn(`ALTER warning: ${message}`);
           }
         }
       }

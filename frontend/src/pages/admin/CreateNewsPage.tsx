@@ -4,7 +4,7 @@ import { z } from "zod";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Save } from "lucide-react";
+import { RefreshCw, Save } from "lucide-react";
 import { citiesApi, newsApi } from "@/api/endpoints";
 import { PageHeader } from "@/components/ui/PageHeader";
 
@@ -40,9 +40,36 @@ export function CreateNewsPage() {
     },
   });
 
+  const syncMut = useMutation({
+    mutationFn: () => newsApi.syncTelegram(),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["news"] });
+      if (data.message) {
+        toast(data.message);
+      } else if (data.synced === 0) {
+        toast("Новых постов не найдено");
+      } else {
+        toast.success(`Синхронизировано: ${data.synced} из ${data.total} постов`);
+      }
+    },
+    onError: (e: Error) => {
+      toast.error(e.message || "Ошибка синхронизации");
+    },
+  });
+
   return (
     <div className="page-pad">
       <PageHeader title="Новая новость" backTo="/admin" />
+
+      <button
+        type="button"
+        onClick={() => syncMut.mutate()}
+        disabled={syncMut.isPending}
+        className="btn-ghost w-full mb-4 flex items-center justify-center gap-2"
+      >
+        <RefreshCw className={`h-4 w-4 ${syncMut.isPending ? "animate-spin" : ""}`} />
+        {syncMut.isPending ? "Синхронизация..." : "Синхронизировать из Telegram"}
+      </button>
 
       <form onSubmit={handleSubmit((v) => createMut.mutate(v))} className="space-y-3 animate-fade-up">
         <Field label="ЗАГОЛОВОК" error={errors.title?.message}>

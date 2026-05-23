@@ -6,6 +6,52 @@ import { requireAdmin } from '../middleware/auth';
 import { queryRows, execQuery } from '../db/helpers';
 import { optStr } from '../db/params';
 
+const TG_CHANNEL = process.env.TG_CHANNEL || 'heroleaguetraining_vrn';
+
+function parseTelegramPosts(html: string): Array<{
+  tg_id: string;
+  text: string;
+  image_url: string | null;
+  published_at: number;
+}> {
+  const posts: Array<{ tg_id: string; text: string; image_url: string | null; published_at: number }> = [];
+  const parts = html.split('tgme_widget_message_wrap');
+
+  for (let i = 1; i < parts.length; i++) {
+    const chunk = parts[i];
+
+    const idM = chunk.match(/data-post="[^/]+\/(\d+)"/);
+    if (!idM) continue;
+    const tg_id = idM[1];
+
+    const textM = chunk.match(/class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+    let text = '';
+    if (textM) {
+      text = textM[1]
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .trim();
+    }
+
+    if (!text) continue;
+
+    const dateM = chunk.match(/<time[^>]+datetime="([^"]+)"/);
+    const published_at = dateM ? new Date(dateM[1]).getTime() : Date.now();
+
+    const photoM = chunk.match(/tgme_widget_message_photo_wrap[^>]+style="[^"]*background-image:url\('([^']+)'\)/);
+    const image_url = photoM ? photoM[1] : null;
+
+    posts.push({ tg_id, text, image_url, published_at });
+  }
+
+  return posts;
+}
+
 export async function newsRoutes(app: FastifyInstance): Promise<void> {
   app.get('/', async (request, reply) => {
     const { city, type, page = 1, limit = 20 } = request.query as { city?: string; type?: string; page?: number; limit?: number };
@@ -48,5 +94,63 @@ export async function newsRoutes(app: FastifyInstance): Promise<void> {
       }
     );
     return reply.status(201).send({ success: true, data: { id } });
+  });
+
+  app.post('/sync/telegram', { preHandler: requireAdmin }, async (_request, reply) => {
+    const url = `https://t.me/s/${TG_CHANNEL}`;
+    let html: string;
+
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; HeroLeague/1.0)' },
+        redirect: 'follow',
+      });
+      html = await res.text();
+    } catch (e) {
+      return reply.status(502).send({ success: false, error: `Failed to fetch Telegram: ${(e as Error).message}` });
+    }
+
+    if (!html.includes('tgme_widget_message_wrap')) {
+      return reply.status(422).send({
+        success: false,
+        error: 'Telegram web preview is disabled for this channel. Enable "Public Preview" in channel settings, or provide TG_API_ID/TG_API_HASH/TG_SESSION env vars for MTProto access.',
+      });
+    }
+
+    const posts = parseTelegramPosts(html);
+    if (!posts.length) {
+      return reply.send({ success: true, data: { synced: 0, message: 'No text posts found' } });
+    }
+
+    const driver = await getDriver();
+    const existing = await queryRows(driver, 'SELECT source_id FROM news WHERE source_id IS NOT NULL;');
+    const existingIds = new Set(existing.map((r) => String(r.source_id)));
+
+    let synced = 0;
+    for (const post of posts) {
+      const sourceId = `tg:${post.tg_id}`;
+      if (existingIds.has(sourceId)) continue;
+
+      const firstLine = post.text.split('\n')[0].slice(0, 100);
+      const id = uuidv4();
+      await execQuery(driver,
+        `UPSERT INTO news (id, title, body, image_url, type, city, published_at, created_at, source_id)
+         VALUES ($id, $title, $body, $image_url, $type, $city, $pub, $now, $source_id);`,
+        {
+          $id: TypedValues.utf8(id),
+          $title: TypedValues.utf8(firstLine),
+          $body: TypedValues.utf8(post.text),
+          $image_url: optStr(post.image_url ?? undefined),
+          $type: TypedValues.utf8('news'),
+          $city: optStr('Воронеж'),
+          $pub: TypedValues.uint64(post.published_at),
+          $now: TypedValues.uint64(Date.now()),
+          $source_id: TypedValues.utf8(sourceId),
+        }
+      );
+      synced++;
+    }
+
+    return reply.send({ success: true, data: { synced, total: posts.length } });
   });
 }
