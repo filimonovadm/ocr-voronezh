@@ -46,6 +46,30 @@ export async function trainerRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ success: true, data: { trainer: rows[0], reviews: reviewRows, upcoming_sessions: upcomingSessions } });
   });
 
+  app.get('/:id/reviews', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const driver = await getDriver();
+    const rows = await queryRows(driver,
+      `SELECT tr.id, tr.rating, tr.comment, tr.created_at, u.name AS user_name
+       FROM trainer_reviews AS tr LEFT JOIN users AS u ON u.id = tr.user_id
+       WHERE tr.trainer_id = $id ORDER BY tr.created_at DESC LIMIT 20;`,
+      { $id: TypedValues.utf8(id) }
+    );
+    return reply.send({ success: true, data: { reviews: rows } });
+  });
+
+  app.get('/:id/sessions', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const driver = await getDriver();
+    const rows = await queryRows(driver,
+      `SELECT id, title, discipline, difficulty, start_time, duration_minutes, capacity, spots_taken, price, city
+       FROM sessions WHERE trainer_id = $id AND start_time > $now AND status = "active"
+       ORDER BY start_time ASC LIMIT 10;`,
+      { $id: TypedValues.utf8(id), $now: TypedValues.uint64(Date.now()) }
+    );
+    return reply.send({ success: true, data: { sessions: rows } });
+  });
+
   app.post('/:id/reviews', { preHandler: requireAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const { rating, comment } = request.body as { rating: number; comment?: string };

@@ -53,14 +53,12 @@ function delay(ms = 250) {
 
 export const authApi = {
   async login(email: string, password: string): Promise<AuthResponse> {
-    return withFallback(
-      async () => (await apiClient.post<AuthResponse>("/auth/login", { email, password })).data,
-      async () => {
-        await delay(400);
-        const user = email.startsWith("admin") ? MOCK_ADMIN : { ...MOCK_USER, email };
-        return { user, token: `mock-token-${user.id}-${Date.now()}` };
-      },
-    );
+    if (USE_MOCK) {
+      await delay(400);
+      const user = email.startsWith("admin") ? MOCK_ADMIN : { ...MOCK_USER, email };
+      return { user, token: `mock-token-${user.id}-${Date.now()}` };
+    }
+    return (await apiClient.post<AuthResponse>("/auth/login", { email, password })).data;
   },
   async register(payload: {
     email: string;
@@ -69,32 +67,28 @@ export const authApi = {
     lastName?: string;
     cityId?: string;
   }): Promise<AuthResponse> {
-    return withFallback(
-      async () => (await apiClient.post<AuthResponse>("/auth/register", {
+    if (USE_MOCK) {
+      await delay(400);
+      const user: User = {
+        ...MOCK_USER,
+        id: `u-${Date.now()}`,
         email: payload.email,
-        password: payload.password,
-        name: [payload.firstName, payload.lastName].filter(Boolean).join(" "),
-        city: payload.cityId,
-      })).data,
-      async () => {
-        await delay(400);
-        const user: User = {
-          ...MOCK_USER,
-          id: `u-${Date.now()}`,
-          email: payload.email,
-          firstName: payload.firstName,
-          lastName: payload.lastName ?? "",
-          cityId: payload.cityId || MOCK_USER.cityId,
-        };
-        return { user, token: `mock-token-${user.id}-${Date.now()}` };
-      },
-    );
+        firstName: payload.firstName,
+        lastName: payload.lastName ?? "",
+        cityId: payload.cityId || MOCK_USER.cityId,
+      };
+      return { user, token: `mock-token-${user.id}-${Date.now()}` };
+    }
+    return (await apiClient.post<AuthResponse>("/auth/register", {
+      email: payload.email,
+      password: payload.password,
+      name: [payload.firstName, payload.lastName].filter(Boolean).join(" "),
+      city: payload.cityId,
+    })).data;
   },
   async me(): Promise<User> {
-    return withFallback(
-      async () => (await apiClient.get<User>("/auth/me")).data,
-      async () => MOCK_USER,
-    );
+    if (USE_MOCK) return MOCK_USER;
+    return (await apiClient.get<User>("/auth/me")).data;
   },
 };
 

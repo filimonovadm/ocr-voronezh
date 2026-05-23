@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -13,10 +13,12 @@ import {
   Shield,
   Wallet,
   Sparkles,
+  X,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/auth";
 import { familyApi, subscriptionsApi } from "@/api/endpoints";
+import { apiClient } from "@/api/client";
 import type { Subscription } from "@/types";
 import { cn, formatRub, initials } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -39,6 +41,7 @@ export function ProfilePage() {
   });
 
   const [qrNonce, setQrNonce] = useState(0);
+  const [showAddFamily, setShowAddFamily] = useState(false);
   const qrPayload = useMemo(() => {
     const t = Date.now();
     return JSON.stringify({ uid: user?.id, t, n: qrNonce });
@@ -159,7 +162,7 @@ export function ProfilePage() {
         )}
       </Section>
 
-      <Section title="СЕМЬЯ" delay={200} action={<AddBtn />}>
+      <Section title="СЕМЬЯ" delay={200} action={<AddBtn onClick={() => setShowAddFamily(true)} />}>
         {family.length === 0 ? (
           <div className="card-surface p-5 text-center text-sm text-ink-dim">
             Добавь близких, чтобы записывать их на тренировки
@@ -197,6 +200,13 @@ export function ProfilePage() {
         <LogOut className="inline-block h-4 w-4 mr-2" />
         Выйти из аккаунта
       </button>
+
+      {showAddFamily && (
+        <AddFamilyModal onClose={() => setShowAddFamily(false)} onSuccess={() => {
+          queryClient.invalidateQueries({ queryKey: ["family"] });
+          setShowAddFamily(false);
+        }} />
+      )}
     </div>
   );
 }
@@ -223,11 +233,71 @@ function Section({
   );
 }
 
-function AddBtn() {
+function AddBtn({ onClick }: { onClick: () => void }) {
   return (
-    <button className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-primary hover:brightness-110 transition">
+    <button
+      onClick={onClick}
+      className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-primary hover:brightness-110 transition"
+    >
       <Plus className="h-3 w-3" /> Добавить
     </button>
+  );
+}
+
+function AddFamilyModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const data = new FormData(formRef.current!);
+    const firstName = (data.get("firstName") as string).trim();
+    const lastName = (data.get("lastName") as string | null)?.trim() ?? "";
+    const relation = (data.get("relation") as string).trim();
+    if (!firstName || !relation) return;
+    setLoading(true);
+    try {
+      await apiClient.post("/family", { firstName, lastName, relation });
+      toast.success("Участник добавлен");
+      onSuccess();
+    } catch {
+      toast.error("Не удалось добавить участника");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/70 backdrop-blur-sm" onClick={onClose}>
+      <div
+        className="relative w-full max-w-sm bg-bg border border-surface-border rounded-t-3xl md:rounded-3xl p-6 animate-fade-up"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-5">
+          <div className="h-display text-lg text-ink">Добавить участника</div>
+          <button onClick={onClose} className="h-8 w-8 rounded-full bg-surface-hover flex items-center justify-center">
+            <X className="h-4 w-4 text-ink-dim" />
+          </button>
+        </div>
+        <form ref={formRef} onSubmit={handleSubmit} className="space-y-3">
+          <div>
+            <label className="section-label block mb-1.5">Имя *</label>
+            <input name="firstName" required className="input-base" placeholder="Иван" />
+          </div>
+          <div>
+            <label className="section-label block mb-1.5">Фамилия</label>
+            <input name="lastName" className="input-base" placeholder="Иванов" />
+          </div>
+          <div>
+            <label className="section-label block mb-1.5">Кем приходится *</label>
+            <input name="relation" required className="input-base" placeholder="Ребёнок, Супруг(а)..." />
+          </div>
+          <button type="submit" disabled={loading} className="btn-primary w-full mt-2">
+            {loading ? "Сохранение..." : "Добавить"}
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }
 

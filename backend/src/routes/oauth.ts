@@ -1,11 +1,4 @@
 import { FastifyInstance } from 'fastify';
-import fastifyOauth2, { OAuth2Namespace } from '@fastify/oauth2';
-
-declare module 'fastify' {
-  interface FastifyInstance {
-    googleOAuth2: OAuth2Namespace;
-  }
-}
 import { TypedValues } from 'ydb-sdk';
 import { v4 as uuidv4 } from 'uuid';
 import { getDriver } from '../db/client';
@@ -17,39 +10,56 @@ const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'https://heroleaguetraining.website.yandexcloud.net';
 const BACKEND_URL = process.env.BACKEND_URL || 'https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net';
 
-export async function oauthRoutes(app: FastifyInstance): Promise<void> {
-  if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
-    app.get('/google', async (_req, reply) => {
-      reply.status(503).send({ success: false, error: 'Google OAuth not configured' });
-    });
-    app.get('/google/callback', async (_req, reply) => {
-      reply.status(503).send({ success: false, error: 'Google OAuth not configured' });
-    });
-    return;
-  }
+const CALLBACK_URI = `${BACKEND_URL}/api/auth/google/callback`;
 
-  await app.register(fastifyOauth2, {
-    name: 'googleOAuth2',
-    scope: ['openid', 'email', 'profile'],
-    credentials: {
-      client: {
-        id: GOOGLE_CLIENT_ID,
-        secret: GOOGLE_CLIENT_SECRET,
-      },
-      auth: fastifyOauth2.GOOGLE_CONFIGURATION,
-    },
-    startRedirectPath: '/api/auth/google',
-    callbackUri: `${BACKEND_URL}/api/auth/google/callback`,
-    pkce: 'S256',
+export async function oauthRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/google', async (_req, reply) => {
+    if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+      return reply.status(503).send({ success: false, error: 'Google OAuth not configured' });
+    }
+    const params = new URLSearchParams({
+      client_id: GOOGLE_CLIENT_ID,
+      redirect_uri: CALLBACK_URI,
+      response_type: 'code',
+      scope: 'openid email profile',
+      access_type: 'online',
+    });
+    return reply.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
   });
 
   app.get('/google/callback', async (request, reply) => {
+    if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+      return reply.redirect(`${FRONTEND_URL}/#/login?error=oauth_not_configured`);
+    }
+
+    const { code, error } = request.query as { code?: string; error?: string };
+
+    if (error || !code) {
+      return reply.redirect(`${FRONTEND_URL}/#/login?error=oauth_denied`);
+    }
+
     try {
-      const token = await app.googleOAuth2.getAccessTokenFromAuthorizationCodeFlow(request);
-      const accessToken = token.token.access_token as string;
+      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          code,
+          client_id: GOOGLE_CLIENT_ID,
+          client_secret: GOOGLE_CLIENT_SECRET,
+          redirect_uri: CALLBACK_URI,
+          grant_type: 'authorization_code',
+        }).toString(),
+      });
+
+      if (!tokenRes.ok) {
+        app.log.error('Google token exchange failed: ' + await tokenRes.text());
+        return reply.redirect(`${FRONTEND_URL}/#/login?error=google_token_failed`);
+      }
+
+      const tokenData = await tokenRes.json() as { access_token: string };
 
       const profileRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
       });
 
       if (!profileRes.ok) {

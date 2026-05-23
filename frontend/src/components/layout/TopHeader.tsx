@@ -1,5 +1,5 @@
 import { Bell, Calendar, CheckSquare, Newspaper, Shield, Users } from "lucide-react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { CitySelector } from "./CitySelector";
 import { useAuthStore } from "@/store/auth";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,7 @@ const ADMIN_NAV: NavItem[] = [
 
 export function TopHeader() {
   const { user } = useAuthStore();
+  const navigate = useNavigate();
   const isAdminPath = useLocation().pathname.startsWith("/admin");
   const navItems = isAdminPath ? ADMIN_NAV : USER_NAV;
   const initials = `${user?.firstName?.[0] ?? ""}${user?.lastName?.[0] ?? ""}`.toUpperCase();
@@ -35,7 +36,18 @@ export function TopHeader() {
     <header className="sticky top-0 z-40 bg-bg/80 backdrop-blur-xl border-b border-surface-border">
       <div className="mx-auto w-full max-w-[1440px] flex items-center gap-3 md:gap-6 px-4 md:px-8 h-14 md:h-16">
         <Link to="/schedule" className="flex items-center gap-2 group shrink-0">
-          <div className="relative h-9 w-9 md:h-10 md:w-10">
+          <img
+            src="/hl-logo.png"
+            alt="Hero League Training"
+            className="h-9 md:h-10 w-auto object-contain"
+            onError={(e) => {
+              const target = e.currentTarget;
+              target.style.display = "none";
+              const fallback = target.nextElementSibling as HTMLElement | null;
+              if (fallback) fallback.style.display = "flex";
+            }}
+          />
+          <div className="relative h-9 w-9 md:h-10 md:w-10 hidden">
             <div className="absolute inset-0 bg-gradient-primary rounded-xl rotate-3 group-hover:rotate-6 transition-transform" />
             <div className="absolute inset-0 flex items-center justify-center">
               <span
@@ -46,7 +58,7 @@ export function TopHeader() {
               </span>
             </div>
           </div>
-          <div className="leading-none">
+          <div className="leading-none hidden md:block">
             <div className="h-display text-base md:text-lg text-ink leading-none">HERO LEAGUE</div>
             <div className="text-[9px] md:text-[10px] uppercase tracking-[0.3em] text-primary mt-0.5">
               TRAINING
@@ -102,6 +114,7 @@ export function TopHeader() {
           <CitySelector />
           <button
             type="button"
+            onClick={() => navigate("/notifications")}
             className="h-10 w-10 rounded-full bg-surface-raised border border-surface-border flex items-center justify-center hover:bg-surface-hover transition relative shrink-0"
             aria-label="Уведомления"
           >

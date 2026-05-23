@@ -31,15 +31,22 @@ export function AuthShell({
 
       <div className={cn("relative flex flex-col min-h-screen px-6 py-8 max-w-md mx-auto w-full", className)}>
         <div className="flex items-center gap-3 mb-10">
-          <div className="relative h-12 w-12">
+          <img
+            src="/hl-logo.png"
+            alt="Hero League Training"
+            className="h-12 w-auto object-contain"
+            onError={(e) => {
+              const target = e.currentTarget;
+              target.style.display = "none";
+              const fallback = target.nextElementSibling as HTMLElement | null;
+              if (fallback) fallback.style.display = "flex";
+            }}
+          />
+          <div className="relative h-12 w-12 hidden">
             <div className="absolute inset-0 bg-gradient-primary rounded-2xl rotate-6 shadow-glow" />
             <div className="absolute inset-0 flex items-center justify-center">
               <span className="text-white font-black text-xl" style={{ fontFamily: "Bebas Neue, sans-serif" }}>HL</span>
             </div>
-          </div>
-          <div className="leading-tight">
-            <div className="h-display text-xl text-ink">HERO LEAGUE</div>
-            <div className="text-[10px] uppercase tracking-[0.3em] text-primary">TRAINING</div>
           </div>
         </div>
 
