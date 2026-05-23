@@ -129,8 +129,8 @@ export function LoginPage() {
         <div className="mt-auto pt-8 text-center">
           <div className="text-[10px] uppercase tracking-[0.2em] text-ink-muted mb-2">DEMO ДОСТУП</div>
           <div className="text-xs text-ink-dim space-y-0.5">
-            <div>Пользователь: <span className="text-ink font-mono">user@hero.ru / 1234</span></div>
-            <div>Админ: <span className="text-ink font-mono">admin@hero.ru / 1234</span></div>
+            <div>Пользователь: <span className="text-ink font-mono">user@example.com / password123</span></div>
+            <div>Админ: <span className="text-ink font-mono">admin@heroleague.ru / password123</span></div>
           </div>
         </div>
       </div>
