@@ -113,7 +113,7 @@ export async function oauthRoutes(app: FastifyInstance): Promise<void> {
         { expiresIn: '7d' }
       );
 
-      return reply.redirect(`${FRONTEND_URL}/#/?token=${jwt}`);
+      return reply.redirect(`${FRONTEND_URL}/#/login?token=${jwt}`);
     } catch (err) {
       app.log.error(err);
       return reply.redirect(`${FRONTEND_URL}/#/login?error=oauth_failed`);
