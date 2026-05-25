@@ -41,7 +41,7 @@ jobs:
 
       - name: Login to Yandex Container Registry
         run: |
-          echo '${{ secrets.YC_SA_KEY_JSON }}' | docker login \
+          echo "${{ secrets.YC_SA_KEY_JSON }}" | docker login \
             --username json_key \
             --password-stdin \
             cr.yandex
