@@ -276,16 +276,33 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const driver = await getDriver();
     const ts = TypedValues.uint64(new Date().setHours(0, 0, 0, 0));
 
-    const [userCountRows, sessionsTodayRows, bookingsTodayRows] = await Promise.all([
+    const [userCountRows, sessionsTodayRows, bookingsTodayRows, recentBookingRows] = await Promise.all([
       queryRows(driver, 'SELECT COUNT(*) AS cnt FROM users;'),
       queryRows(driver, 'SELECT COUNT(*) AS cnt FROM sessions WHERE start_time >= $ts AND status = "active";', { $ts: ts }),
       queryRows(driver, 'SELECT COUNT(*) AS cnt FROM bookings WHERE created_at >= $ts;', { $ts: ts }),
+      queryRows(driver,
+        `SELECT b.id, b.status, b.created_at,
+                s.title AS session_title, s.start_time AS session_start
+         FROM bookings AS b
+         LEFT JOIN sessions AS s ON s.id = b.session_id
+         ORDER BY b.created_at DESC LIMIT 5;`
+      ),
     ]);
 
+    const recentBookings = recentBookingRows.map((b) => ({
+      id: b.id,
+      status: b.status,
+      session: b.session_title ? {
+        title: b.session_title,
+        startsAt: b.session_start,
+      } : null,
+    }));
+
     return reply.send({ success: true, data: {
-      userCount: Number(userCountRows[0]?.cnt ?? 0),
+      totalUsers: Number(userCountRows[0]?.cnt ?? 0),
       sessionsToday: Number(sessionsTodayRows[0]?.cnt ?? 0),
       bookingsToday: Number(bookingsTodayRows[0]?.cnt ?? 0),
+      recentBookings,
     }});
   });
 }
