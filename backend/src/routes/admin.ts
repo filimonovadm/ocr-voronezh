@@ -248,7 +248,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     const { id } = request.params as { id: string };
     const { role } = request.body as { role?: string };
 
-    const allowed = ['trainer', 'athlete'];
+    const allowed = ['admin', 'trainer', 'athlete'];
     if (!role || !allowed.includes(role)) {
       return reply.status(400).send({ success: false, error: `role must be one of: ${allowed.join(', ')}` });
     }
