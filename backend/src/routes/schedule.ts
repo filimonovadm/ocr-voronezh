@@ -1,8 +1,10 @@
 import { FastifyInstance } from 'fastify';
+import { v4 as uuidv4 } from 'uuid';
 import { TypedValues } from 'ydb-sdk';
 import { getDriver } from '../db/client';
-import { requireAuth } from '../middleware/auth';
-import { queryRows } from '../db/helpers';
+import { requireAuth, requireTrainerOrAdmin, JwtPayload } from '../middleware/auth';
+import { queryRows, execQuery } from '../db/helpers';
+import { optStr } from '../db/params';
 
 export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
   app.get('/', async (request, reply) => {
@@ -63,5 +65,87 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     );
     if (!rows.length) return reply.status(404).send({ success: false, error: 'Session not found' });
     return reply.send({ success: true, data: rows[0] });
+  });
+
+  app.post('/', { preHandler: requireTrainerOrAdmin }, async (request, reply) => {
+    const caller = request.user as JwtPayload;
+    const b = request.body as Record<string, unknown>;
+    const { type, discipline, difficulty, venue_id, title, description, start_time, duration_minutes, capacity, city, price } = b;
+
+    if ([type, discipline, difficulty, venue_id, title, start_time, duration_minutes, capacity, city, price].some(v => v === undefined || v === null)) {
+      return reply.status(400).send({ success: false, error: 'Missing required fields' });
+    }
+
+    const driver = await getDriver();
+    const trainerId = caller.id;
+
+    const trainerRows = await queryRows(driver,
+      'SELECT id FROM trainers WHERE user_id = $uid LIMIT 1;',
+      { $uid: TypedValues.utf8(trainerId) }
+    );
+    const resolvedTrainerId = trainerRows.length > 0 ? String(trainerRows[0].id) : trainerId;
+
+    const id = uuidv4();
+    const now = Date.now();
+    await execQuery(driver,
+      `UPSERT INTO sessions (id, type, discipline, difficulty, trainer_id, venue_id, title, description,
+       start_time, duration_minutes, capacity, spots_taken, city, price, status, created_at)
+       VALUES ($id, $type, $discipline, $difficulty, $trainer_id, $venue_id, $title, $description,
+       $start_time, $duration_minutes, $capacity, $spots_taken, $city, $price, $status, $created_at);`,
+      {
+        $id: TypedValues.utf8(id),
+        $type: TypedValues.utf8(String(type)),
+        $discipline: TypedValues.utf8(String(discipline)),
+        $difficulty: TypedValues.utf8(String(difficulty)),
+        $trainer_id: TypedValues.utf8(resolvedTrainerId),
+        $venue_id: TypedValues.utf8(String(venue_id)),
+        $title: TypedValues.utf8(String(title)),
+        $description: optStr(description != null ? String(description) : undefined),
+        $start_time: TypedValues.uint64(Number(start_time)),
+        $duration_minutes: TypedValues.uint32(Number(duration_minutes)),
+        $capacity: TypedValues.uint32(Number(capacity)),
+        $spots_taken: TypedValues.uint32(0),
+        $city: TypedValues.utf8(String(city)),
+        $price: TypedValues.uint64(Number(price)),
+        $status: TypedValues.utf8('active'),
+        $created_at: TypedValues.uint64(now),
+      }
+    );
+    return reply.status(201).send({ success: true, data: { id } });
+  });
+
+  app.get('/:id/participants', { preHandler: requireAuth }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const caller = request.user as JwtPayload;
+    const driver = await getDriver();
+
+    const sessionRows = await queryRows(driver,
+      'SELECT trainer_id FROM sessions WHERE id = $id LIMIT 1;',
+      { $id: TypedValues.utf8(id) }
+    );
+    if (!sessionRows.length) return reply.status(404).send({ success: false, error: 'Session not found' });
+
+    const trainerRows = await queryRows(driver,
+      'SELECT id FROM trainers WHERE user_id = $uid LIMIT 1;',
+      { $uid: TypedValues.utf8(caller.id) }
+    );
+    const callerTrainerId = trainerRows.length > 0 ? String(trainerRows[0].id) : caller.id;
+    const sessionTrainerId = String(sessionRows[0].trainer_id);
+    const isOwner = sessionTrainerId === callerTrainerId || sessionTrainerId === caller.id;
+    const isAdmin = caller.role === 'admin';
+
+    if (!isOwner && !isAdmin) {
+      return reply.status(403).send({ success: false, error: 'Forbidden' });
+    }
+
+    const participants = await queryRows(driver,
+      `SELECT u.id, u.name, u.email, b.created_at AS booked_at
+       FROM bookings AS b
+       LEFT JOIN users AS u ON u.id = b.user_id
+       WHERE b.session_id = $sid AND b.status = "confirmed"
+       ORDER BY b.created_at ASC LIMIT 100;`,
+      { $sid: TypedValues.utf8(id) }
+    );
+    return reply.send({ success: true, data: { participants } });
   });
 }

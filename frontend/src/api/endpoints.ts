@@ -9,6 +9,7 @@ import type {
   NewsItem,
   NewsType,
   Review,
+  Role,
   ScheduleFilters,
   Subscription,
   Trainer,
@@ -26,8 +27,10 @@ import {
   MOCK_REVIEWS,
   MOCK_SESSIONS,
   MOCK_SUBSCRIPTIONS,
+  MOCK_TRAINER_USER,
   MOCK_TRAINERS,
   MOCK_USER,
+  MOCK_USERS_LIST,
   MOCK_VENUES,
 } from "./mockData";
 
@@ -55,7 +58,10 @@ export const authApi = {
   async login(email: string, password: string): Promise<AuthResponse> {
     if (USE_MOCK) {
       await delay(400);
-      const user = email.startsWith("admin") ? MOCK_ADMIN : { ...MOCK_USER, email };
+      let user: User;
+      if (email.startsWith("admin")) user = MOCK_ADMIN;
+      else if (email.startsWith("trainer")) user = MOCK_TRAINER_USER;
+      else user = { ...MOCK_USER, email };
       return { user, token: `mock-token-${user.id}-${Date.now()}` };
     }
     return (await apiClient.post<AuthResponse>("/auth/login", { email, password })).data;
@@ -412,6 +418,98 @@ export const adminApi = {
     return withFallback(
       async () => (await apiClient.get<AdminStats>("/admin/stats")).data,
       async () => MOCK_ADMIN_STATS,
+    );
+  },
+  users: () => apiClient.get<User[]>("/admin/users"),
+  updateUserRole: (id: string, role: Role) =>
+    apiClient.patch(`/admin/users/${id}/role`, { role }),
+  async listUsers(): Promise<User[]> {
+    return withFallback(
+      async () => (await apiClient.get<User[]>("/admin/users")).data,
+      async () => MOCK_USERS_LIST,
+    );
+  },
+  async changeUserRole(userId: string, role: User["role"]): Promise<User> {
+    return withFallback(
+      async () =>
+        (await apiClient.patch<User>(`/admin/users/${userId}/role`, { role })).data,
+      async () => {
+        await delay(300);
+        const idx = MOCK_USERS_LIST.findIndex((u) => u.id === userId);
+        if (idx >= 0) {
+          MOCK_USERS_LIST[idx] = { ...MOCK_USERS_LIST[idx], role };
+          return MOCK_USERS_LIST[idx];
+        }
+        return { ...MOCK_USER, id: userId, role };
+      },
+    );
+  },
+};
+
+export const trainerApi = {
+  async mySessions(trainerUserId: string): Promise<TrainingSession[]> {
+    return withFallback(
+      async () =>
+        (await apiClient.get<TrainingSession[]>("/schedule", { params: { trainer_id: "me" } })).data,
+      async () => {
+        void trainerUserId;
+        const matchedTrainer = MOCK_TRAINERS.find(
+          (t) => `${t.firstName} ${t.lastName}` === `${MOCK_TRAINER_USER.firstName} ${MOCK_TRAINER_USER.lastName}`,
+        );
+        const trainerId = matchedTrainer?.id ?? MOCK_TRAINERS[0].id;
+        return MOCK_SESSIONS.filter((s) => s.trainerId === trainerId).sort(
+          (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
+        );
+      },
+    );
+  },
+  async sessionParticipants(sessionId: string): Promise<Array<{
+    bookingId: string;
+    userId: string;
+    name: string;
+    email: string;
+    status: string;
+    bookedAt: string;
+  }>> {
+    return withFallback(
+      async () => {
+        const res = await apiClient.get<Array<{
+          bookingId?: string;
+          id?: string;
+          userId?: string;
+          user_id?: string;
+          name: string;
+          email: string;
+          status: string;
+          bookedAt?: string;
+          booked_at?: string;
+        }>>(`/schedule/${sessionId}/participants`);
+        return res.data.map((p) => ({
+          bookingId: p.bookingId ?? p.id ?? "",
+          userId: p.userId ?? p.user_id ?? "",
+          name: p.name,
+          email: p.email,
+          status: p.status,
+          bookedAt: p.bookedAt ?? p.booked_at ?? "",
+        }));
+      },
+      async () => {
+        await delay(250);
+        const session = MOCK_SESSIONS.find((s) => s.id === sessionId);
+        const count = session?.bookedCount ?? 0;
+        const candidates = MOCK_USERS_LIST.filter((u) => u.role === "athlete");
+        return Array.from({ length: Math.min(count, candidates.length) }).map((_, i) => {
+          const u = candidates[i % candidates.length];
+          return {
+            bookingId: `b-${sessionId}-${u.id}`,
+            userId: u.id,
+            name: `${u.firstName} ${u.lastName}`,
+            email: u.email,
+            status: "booked",
+            bookedAt: new Date(Date.now() - (i + 1) * 86400000).toISOString(),
+          };
+        });
+      },
     );
   },
 };

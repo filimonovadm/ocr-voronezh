@@ -1,4 +1,4 @@
-export type Role = "user" | "admin" | "trainer";
+export type Role = "admin" | "trainer" | "athlete";
 
 export type SessionType =
   | "running"

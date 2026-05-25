@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import {
@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { apiClient } from "@/api/client";
 import { bookingsApi, sessionsApi } from "@/api/endpoints";
-import { useAuthStore } from "@/store/auth";
+import { useAuthStore, useIsTrainerOrAdmin } from "@/store/auth";
 import { useCityStore } from "@/store/city";
 import type { Booking, Difficulty, SessionType, TrainingSession } from "@/types";
 import { Avatar } from "@/components/ui/Avatar";
@@ -176,8 +176,10 @@ function extractErrorMessage(err: unknown): string {
 
 export function SchedulePage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { cityId } = useCityStore();
   const { isAuthenticated } = useAuthStore();
+  const isTrainerOrAdmin = useIsTrainerOrAdmin();
 
   const today = useMemo(() => startOfLocalDay(new Date()), []);
   const [selectedDate, setSelectedDate] = useState<Date>(today);
@@ -636,6 +638,16 @@ export function SchedulePage() {
             />
           ))}
         </div>
+      )}
+
+      {isTrainerOrAdmin && (
+        <button
+          onClick={() => navigate("/admin/sessions/new")}
+          className="fixed bottom-20 right-4 md:bottom-8 md:right-8 z-40 w-14 h-14 rounded-full bg-primary shadow-glow flex items-center justify-center text-white text-2xl font-bold hover:bg-primary/90 transition-colors"
+          title="Создать тренировку"
+        >
+          +
+        </button>
       )}
     </div>
   );

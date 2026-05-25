@@ -121,6 +121,34 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(201).send({ success: true, data: { id } });
   });
 
+  app.patch('/users/:id/role', { preHandler: requireAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { role } = request.body as { role?: string };
+
+    const allowed = ['trainer', 'athlete'];
+    if (!role || !allowed.includes(role)) {
+      return reply.status(400).send({ success: false, error: `role must be one of: ${allowed.join(', ')}` });
+    }
+
+    const driver = await getDriver();
+    const userRows = await queryRows(driver,
+      'SELECT id, role FROM users WHERE id = $id LIMIT 1;',
+      { $id: TypedValues.utf8(id) }
+    );
+    if (!userRows.length) return reply.status(404).send({ success: false, error: 'User not found' });
+
+    const current = String(userRows[0].role);
+    if (current === 'admin') {
+      return reply.status(403).send({ success: false, error: 'Cannot change admin role' });
+    }
+
+    await execQuery(driver,
+      'UPDATE users SET role = $role WHERE id = $id;',
+      { $role: TypedValues.utf8(role), $id: TypedValues.utf8(id) }
+    );
+    return reply.send({ success: true, data: { id, role } });
+  });
+
   app.get('/stats', { preHandler: requireAuth }, async (request, reply) => {
     const driver = await getDriver();
     const ts = TypedValues.uint64(new Date().setHours(0, 0, 0, 0));

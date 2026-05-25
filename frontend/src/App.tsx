@@ -29,6 +29,12 @@ const CreateTrainerPage = lazy(() =>
 const CreateNewsPage = lazy(() =>
   import("@/pages/admin/CreateNewsPage").then((m) => ({ default: m.CreateNewsPage })),
 );
+const TrainerDashboard = lazy(() =>
+  import("@/pages/TrainerDashboard").then((m) => ({ default: m.TrainerDashboard })),
+);
+const TrainerParticipantsPage = lazy(() =>
+  import("@/pages/TrainerParticipantsPage").then((m) => ({ default: m.TrainerParticipantsPage })),
+);
 const NotificationsPage = lazy(() =>
   import("@/pages/NotificationsPage").then((m) => ({ default: m.NotificationsPage })),
 );
@@ -45,6 +51,15 @@ function RequireAdmin({ children }: { children: React.ReactNode }) {
   if (isHydrating) return <FullScreenLoader />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (user?.role !== "admin") return <Navigate to="/schedule" replace />;
+  return <>{children}</>;
+}
+
+function RequireTrainer({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, user, isHydrating } = useAuthStore();
+  if (isHydrating) return <FullScreenLoader />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (user?.role !== "trainer" && user?.role !== "admin")
+    return <Navigate to="/schedule" replace />;
   return <>{children}</>;
 }
 
@@ -143,6 +158,18 @@ export function App() {
           <Route path="sessions/new" element={<CreateSessionPage />} />
           <Route path="trainers/new" element={<CreateTrainerPage />} />
           <Route path="news/new" element={<CreateNewsPage />} />
+        </Route>
+
+        <Route
+          path="/trainer"
+          element={
+            <RequireTrainer>
+              <MobileShell />
+            </RequireTrainer>
+          }
+        >
+          <Route index element={<TrainerDashboard />} />
+          <Route path="sessions/:id/participants" element={<TrainerParticipantsPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/schedule" replace />} />

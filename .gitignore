@@ -54,3 +54,6 @@ yarn-error.log*
 
 # Docker
 .dockerignore
+
+# Playwright MCP snapshots
+.playwright-mcp/

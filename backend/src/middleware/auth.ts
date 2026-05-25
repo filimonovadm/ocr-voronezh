@@ -36,6 +36,34 @@ export async function requireAdmin(request: FastifyRequest, reply: FastifyReply)
   if (reply.sent) return;
   const payload = request.user as JwtPayload;
   if (payload.role !== 'admin') {
+    reply.status(403).send({ success: false, error: 'Forbidden: admin only' });
+  }
+}
+
+export async function requireTrainer(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  await requireAuth(request, reply);
+  if (reply.sent) return;
+  const payload = request.user as JwtPayload;
+  if (payload.role !== 'trainer') {
+    reply.status(403).send({ success: false, error: 'Forbidden: trainer only' });
+  }
+}
+
+export async function requireTrainerOrAdmin(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  await requireAuth(request, reply);
+  if (reply.sent) return;
+  const payload = request.user as JwtPayload;
+  if (payload.role !== 'trainer' && payload.role !== 'admin') {
+    reply.status(403).send({ success: false, error: 'Forbidden: trainer or admin only' });
+  }
+}
+
+export async function requireAthlete(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  await requireAuth(request, reply);
+  if (reply.sent) return;
+  const payload = request.user as JwtPayload;
+  const allowed = ['athlete', 'trainer', 'admin'];
+  if (!allowed.includes(payload.role)) {
     reply.status(403).send({ success: false, error: 'Forbidden' });
   }
 }

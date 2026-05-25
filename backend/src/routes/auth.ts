@@ -46,7 +46,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         $city: optStr(city),
         $level: TypedValues.utf8('beginner'),
         $avatar_url: optStr(null),
-        $role: TypedValues.utf8('user'),
+        $role: TypedValues.utf8('athlete'),
         $created_at: TypedValues.uint64(now),
         $updated_at: TypedValues.uint64(now),
       }

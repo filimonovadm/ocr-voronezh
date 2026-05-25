@@ -308,7 +308,7 @@ export const MOCK_USER: User = {
   firstName: "Иван",
   lastName: "Воин",
   phone: "+7 (999) 123-45-67",
-  role: "user",
+  role: "athlete",
   cityId: "msk",
   balance: 4500,
   bonusBalance: 320,
@@ -323,6 +323,53 @@ export const MOCK_ADMIN: User = {
   lastName: "Гонки",
   role: "admin",
 };
+
+export const MOCK_TRAINER_USER: User = {
+  ...MOCK_USER,
+  id: "tu1",
+  email: "trainer@heroleague.ru",
+  firstName: "Алексей",
+  lastName: "Громов",
+  role: "trainer",
+};
+
+export const MOCK_USERS_LIST: User[] = [
+  MOCK_ADMIN,
+  MOCK_TRAINER_USER,
+  MOCK_USER,
+  {
+    ...MOCK_USER,
+    id: "u2",
+    email: "maxim@hero.ru",
+    firstName: "Максим",
+    lastName: "Кузнецов",
+    role: "athlete",
+  },
+  {
+    ...MOCK_USER,
+    id: "u3",
+    email: "elena@hero.ru",
+    firstName: "Елена",
+    lastName: "Соловьёва",
+    role: "athlete",
+  },
+  {
+    ...MOCK_USER,
+    id: "tu2",
+    email: "maria.t@hero.ru",
+    firstName: "Мария",
+    lastName: "Соколова",
+    role: "trainer",
+  },
+  {
+    ...MOCK_USER,
+    id: "u4",
+    email: "artem@hero.ru",
+    firstName: "Артём",
+    lastName: "Петров",
+    role: "athlete",
+  },
+];
 
 export const MOCK_BOOKINGS: Booking[] = [
   {

@@ -11,6 +11,8 @@ async function seed(): Promise<void> {
   // Fixed UUIDs so seed is fully idempotent (UPSERT by PK)
   const adminId = '00000001-0000-0000-0000-000000000001';
   const userId1 = '00000001-0000-0000-0000-000000000002';
+  const trainerUserId = '00000001-0000-0000-0000-000000000003';
+  const athleteUserId = '00000001-0000-0000-0000-000000000004';
   const trainerId1 = '00000002-0000-0000-0000-000000000001';
   const trainerId2 = '00000002-0000-0000-0000-000000000002';
   const venueId1 = '00000003-0000-0000-0000-000000000001';
@@ -31,7 +33,9 @@ async function seed(): Promise<void> {
 
     for (const [uid, email, name, role, level] of [
       [adminId, 'admin@heroleague.ru', 'Администратор', 'admin', 'advanced'],
-      [userId1, 'user@example.com', 'Иван Петров', 'user', 'beginner'],
+      [userId1, 'user@example.com', 'Иван Петров', 'athlete', 'beginner'],
+      [trainerUserId, 'trainer@heroleague.ru', 'Алексей Смирнов', 'trainer', 'advanced'],
+      [athleteUserId, 'athlete@example.com', 'Мария Кузнецова', 'athlete', 'beginner'],
     ]) {
       await session.executeQuery(
         `UPSERT INTO users (id, email, phone, password_hash, name, city, level, avatar_url, role, created_at, updated_at)
@@ -62,16 +66,16 @@ async function seed(): Promise<void> {
     );
     console.log('Venues seeded');
 
-    for (const [tid, tname, bio, specs, titles] of [
-      [trainerId1, 'Алексей Воронов', 'Мастер спорта по лёгкой атлетике. 10 лет тренерского опыта.', JSON.stringify(['running', 'triathlon', 'crossfit']), JSON.stringify(['Мастер спорта', 'IAAF Level 2'])],
-      [trainerId2, 'Мария Ковалёва', 'Специалист по функциональному тренингу и OCR.', JSON.stringify(['functional', 'ocr', 'strength']), JSON.stringify(['CrossFit Level 2'])],
+    for (const [tid, tuid, tname, bio, specs, titles] of [
+      [trainerId1, trainerUserId, 'Алексей Смирнов', 'Мастер спорта по лёгкой атлетике. 10 лет тренерского опыта.', JSON.stringify(['running', 'triathlon', 'crossfit']), JSON.stringify(['Мастер спорта', 'IAAF Level 2'])],
+      [trainerId2, adminId, 'Мария Ковалёва', 'Специалист по функциональному тренингу и OCR.', JSON.stringify(['functional', 'ocr', 'strength']), JSON.stringify(['CrossFit Level 2'])],
     ]) {
       await session.executeQuery(
         `UPSERT INTO trainers (id, user_id, name, bio, city, specializations, titles, photo_url, rating, reviews_count, is_active, created_at)
          VALUES ($id, $uid, $name, $bio, $city, $specs, $titles, $photo, $rating, $cnt, $active, $now);`,
         {
           $id: TypedValues.utf8(tid as string),
-          $uid: TypedValues.utf8(adminId),
+          $uid: TypedValues.utf8(tuid as string),
           $name: TypedValues.utf8(tname as string),
           $bio: TypedValues.utf8(bio as string),
           $city: TypedValues.utf8('Воронеж'),

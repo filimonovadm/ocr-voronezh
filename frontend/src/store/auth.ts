@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { authApi } from "@/api/endpoints";
 import { setToken } from "@/api/client";
-import type { User } from "@/types";
+import type { Role, User } from "@/types";
 
 interface AuthState {
   user: User | null;
@@ -90,3 +90,9 @@ export const useAuthStore = create<AuthState>()(
     },
   ),
 );
+
+export const useRole = (): Role | null => useAuthStore((s) => s.user?.role ?? null);
+export const useIsAdmin = (): boolean => useAuthStore((s) => s.user?.role === "admin");
+export const useIsTrainer = (): boolean => useAuthStore((s) => s.user?.role === "trainer");
+export const useIsTrainerOrAdmin = (): boolean =>
+  useAuthStore((s) => s.user?.role === "trainer" || s.user?.role === "admin");

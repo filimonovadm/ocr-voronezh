@@ -130,6 +130,7 @@ export function LoginPage() {
           <div className="text-[10px] uppercase tracking-[0.2em] text-ink-muted mb-2">DEMO ДОСТУП</div>
           <div className="text-xs text-ink-dim space-y-0.5">
             <div>Пользователь: <span className="text-ink font-mono">user@example.com / password123</span></div>
+            <div>Тренер: <span className="text-ink font-mono">trainer@heroleague.ru / password123</span></div>
             <div>Админ: <span className="text-ink font-mono">admin@heroleague.ru / password123</span></div>
           </div>
         </div>
