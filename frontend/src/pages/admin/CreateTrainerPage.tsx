@@ -4,8 +4,9 @@ import { z } from "zod";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Save } from "lucide-react";
-import { citiesApi, trainersApi } from "@/api/endpoints";
+import { Eye, EyeOff, Save } from "lucide-react";
+import { useState } from "react";
+import { adminApi, citiesApi } from "@/api/endpoints";
 import { SESSION_TYPE_LABEL, cn } from "@/lib/utils";
 import type { SessionType } from "@/types";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -22,6 +23,8 @@ const ALL_SPECS: SessionType[] = [
 ];
 
 const schema = z.object({
+  email: z.string().email("Введите корректный email"),
+  password: z.string().min(6, "Минимум 6 символов"),
   firstName: z.string().min(2),
   lastName: z.string().min(2),
   cityId: z.string().min(1),
@@ -34,11 +37,14 @@ type Form = z.infer<typeof schema>;
 export function CreateTrainerPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [showPassword, setShowPassword] = useState(false);
   const { data: cities = [] } = useQuery({ queryKey: ["cities"], queryFn: citiesApi.list });
 
   const { register, handleSubmit, watch, setValue, formState: { errors, isSubmitting } } = useForm<Form>({
     resolver: zodResolver(schema),
     defaultValues: {
+      email: "",
+      password: "",
       firstName: "",
       lastName: "",
       cityId: "msk",
@@ -49,29 +55,67 @@ export function CreateTrainerPage() {
   });
 
   const specs = watch("specializations") || [];
+  const cityId = watch("cityId");
 
   const createMut = useMutation({
-    mutationFn: (v: Form) =>
-      trainersApi.create({
-        firstName: v.firstName,
-        lastName: v.lastName,
-        cityId: v.cityId,
+    mutationFn: (v: Form) => {
+      const cityName = cities.find((c) => c.id === v.cityId)?.name ?? v.cityId;
+      return adminApi.createTrainer({
+        email: v.email,
+        password: v.password,
+        name: `${v.firstName} ${v.lastName}`.trim(),
+        city: cityName,
         bio: v.bio,
+        specializations: v.specializations,
         titles: v.titles ? v.titles.split(",").map((s) => s.trim()).filter(Boolean) : [],
-        specializations: v.specializations as SessionType[],
-      }),
+      });
+    },
     onSuccess: () => {
-      toast.success("Тренер добавлен");
+      toast.success("Тренер создан");
+      queryClient.invalidateQueries({ queryKey: ["admin-trainers"] });
       queryClient.invalidateQueries({ queryKey: ["trainers"] });
-      navigate("/admin");
+      navigate("/admin/trainers");
+    },
+    onError: (err: { response?: { data?: { error?: string } } }) => {
+      const msg = err.response?.data?.error ?? "Не удалось создать тренера";
+      toast.error(msg);
     },
   });
 
+  void cityId;
+
   return (
     <div className="page-pad">
-      <PageHeader title="Новый тренер" backTo="/admin" />
+      <PageHeader title="Новый тренер" backTo="/admin/trainers" />
 
       <form onSubmit={handleSubmit((v) => createMut.mutate(v))} className="space-y-3 animate-fade-up">
+        <Field label="EMAIL" error={errors.email?.message}>
+          <input
+            className="input-base"
+            type="email"
+            placeholder="trainer@heroleague.ru"
+            {...register("email")}
+          />
+        </Field>
+
+        <Field label="ПАРОЛЬ" error={errors.password?.message}>
+          <div className="relative">
+            <input
+              className="input-base pr-11"
+              type={showPassword ? "text" : "password"}
+              placeholder="Минимум 6 символов"
+              {...register("password")}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((p) => !p)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink transition"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+        </Field>
+
         <div className="grid grid-cols-2 gap-3">
           <Field label="ИМЯ" error={errors.firstName?.message}>
             <input className="input-base" placeholder="Алексей" {...register("firstName")} />
@@ -90,7 +134,7 @@ export function CreateTrainerPage() {
         </Field>
 
         <Field label="ТИТУЛЫ (через запятую)">
-          <input className="input-base" placeholder="МС, Чемпион ОCR..." {...register("titles")} />
+          <input className="input-base" placeholder="МС, Чемпион OCR..." {...register("titles")} />
         </Field>
 
         <Field label="БИО">

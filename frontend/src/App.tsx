@@ -26,6 +26,12 @@ const CreateSessionPage = lazy(() =>
 const CreateTrainerPage = lazy(() =>
   import("@/pages/admin/CreateTrainerPage").then((m) => ({ default: m.CreateTrainerPage })),
 );
+const EditTrainerPage = lazy(() =>
+  import("@/pages/admin/EditTrainerPage").then((m) => ({ default: m.EditTrainerPage })),
+);
+const AdminTrainersPage = lazy(() =>
+  import("@/pages/admin/AdminTrainersPage").then((m) => ({ default: m.AdminTrainersPage })),
+);
 const CreateNewsPage = lazy(() =>
   import("@/pages/admin/CreateNewsPage").then((m) => ({ default: m.CreateNewsPage })),
 );
@@ -55,6 +61,15 @@ function RequireAdmin({ children }: { children: React.ReactNode }) {
 }
 
 function RequireTrainer({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, user, isHydrating } = useAuthStore();
+  if (isHydrating) return <FullScreenLoader />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (user?.role !== "trainer" && user?.role !== "admin")
+    return <Navigate to="/schedule" replace />;
+  return <>{children}</>;
+}
+
+function RequireTrainerOrAdmin({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, user, isHydrating } = useAuthStore();
   if (isHydrating) return <FullScreenLoader />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
@@ -155,9 +170,21 @@ export function App() {
           }
         >
           <Route index element={<AdminDashboard />} />
-          <Route path="sessions/new" element={<CreateSessionPage />} />
           <Route path="trainers/new" element={<CreateTrainerPage />} />
+          <Route path="trainers/:id/edit" element={<EditTrainerPage />} />
+          <Route path="trainers" element={<AdminTrainersPage />} />
           <Route path="news/new" element={<CreateNewsPage />} />
+        </Route>
+
+        <Route
+          path="/trainer-area"
+          element={
+            <RequireTrainerOrAdmin>
+              <MobileShell />
+            </RequireTrainerOrAdmin>
+          }
+        >
+          <Route path="sessions/new" element={<CreateSessionPage />} />
         </Route>
 
         <Route

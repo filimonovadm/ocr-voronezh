@@ -444,6 +444,52 @@ export const adminApi = {
       },
     );
   },
+  async listTrainers(): Promise<(Trainer & { email?: string })[]> {
+    return withFallback(
+      async () => {
+        const res = (await apiClient.get<{ trainers: (Trainer & { email?: string })[] }>("/admin/trainers")).data;
+        return res.trainers ?? [];
+      },
+      async () => MOCK_TRAINERS.map((t) => ({ ...t, email: `${t.firstName.toLowerCase()}@heroleague.ru` })),
+    );
+  },
+  async createTrainer(payload: {
+    email: string;
+    password: string;
+    name: string;
+    city: string;
+    bio?: string;
+    specializations?: string[];
+    titles?: string[];
+    photo_url?: string;
+  }): Promise<{ id: string; userId: string; email: string }> {
+    return withFallback(
+      async () => (await apiClient.post<{ id: string; userId: string; email: string }>("/admin/trainers", payload)).data,
+      async () => {
+        await delay(400);
+        return { id: `t-${Date.now()}`, userId: `u-${Date.now()}`, email: payload.email };
+      },
+    );
+  },
+  async updateTrainer(id: string, payload: Partial<{
+    name: string;
+    city: string;
+    bio: string;
+    specializations: string[];
+    titles: string[];
+    photo_url: string;
+  }>): Promise<void> {
+    return withFallback(
+      async () => { await apiClient.put(`/admin/trainers/${id}`, payload); },
+      async () => { await delay(300); },
+    );
+  },
+  async deleteTrainer(id: string): Promise<void> {
+    return withFallback(
+      async () => { await apiClient.delete(`/admin/trainers/${id}`); },
+      async () => { await delay(300); },
+    );
+  },
 };
 
 export const trainerApi = {

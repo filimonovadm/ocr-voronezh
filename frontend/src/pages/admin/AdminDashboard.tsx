@@ -13,6 +13,7 @@ import {
   Plus,
   Shield,
   ShieldCheck,
+  UserCheck,
   UserMinus,
   UserPlus,
   Users,
@@ -109,10 +110,26 @@ function OverviewTab() {
         )}
       </div>
 
-      <div className="grid grid-cols-3 gap-2 mb-5 animate-fade-up" style={{ animationDelay: "60ms" }}>
-        <ActionTile to="/admin/sessions/new" label="Тренировка" icon={CalendarPlus} />
+      <div className="grid grid-cols-3 gap-2 mb-2 animate-fade-up" style={{ animationDelay: "60ms" }}>
+        <ActionTile to="/trainer-area/sessions/new" label="Тренировка" icon={CalendarPlus} />
         <ActionTile to="/admin/trainers/new" label="Тренер" icon={UserPlus} />
         <ActionTile to="/admin/news/new" label="Новость" icon={Newspaper} />
+      </div>
+
+      <div className="mb-5 animate-fade-up" style={{ animationDelay: "80ms" }}>
+        <Link
+          to="/admin/trainers"
+          className="flex items-center gap-3 p-3.5 card-surface hover:border-primary/40 hover:bg-surface-hover/30 transition group"
+        >
+          <div className="h-9 w-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 group-hover:bg-primary/20 transition">
+            <UserCheck className="h-4.5 w-4.5 text-primary" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-semibold text-ink">Управление тренерами</div>
+            <div className="text-[11px] text-ink-muted">Список, редактирование, удаление</div>
+          </div>
+          <div className="text-ink-dim text-xs font-bold tracking-wider">→</div>
+        </Link>
       </div>
 
       <div className="mb-3 animate-fade-up" style={{ animationDelay: "120ms" }}>

@@ -35,7 +35,7 @@ export function TrainerDashboard() {
         showBack={false}
         right={
           <Link
-            to="/admin/sessions/new"
+            to="/trainer-area/sessions/new"
             className="hidden sm:inline-flex h-10 items-center gap-1.5 px-3.5 rounded-full bg-gradient-primary text-white text-[11px] font-bold uppercase tracking-[0.14em] shadow-glow-sm hover:shadow-glow transition"
           >
             <CalendarPlus className="h-3.5 w-3.5" />
@@ -45,7 +45,7 @@ export function TrainerDashboard() {
       />
 
       <Link
-        to="/admin/sessions/new"
+        to="/trainer-area/sessions/new"
         className="sm:hidden card-surface relative overflow-hidden p-4 mb-5 flex items-center gap-3 hover:border-primary/50 transition group animate-fade-up"
       >
         <div className="h-11 w-11 rounded-xl bg-gradient-primary flex items-center justify-center shadow-glow-sm group-hover:shadow-glow transition">
@@ -82,7 +82,7 @@ export function TrainerDashboard() {
           title="У вас пока нет тренировок"
           description="Создай первую — и она появится в общем расписании."
           action={
-            <Link to="/admin/sessions/new" className="btn-primary inline-flex items-center gap-2 px-4 py-2.5 text-sm">
+            <Link to="/trainer-area/sessions/new" className="btn-primary inline-flex items-center gap-2 px-4 py-2.5 text-sm">
               <Plus className="h-4 w-4" /> Создать тренировку
             </Link>
           }

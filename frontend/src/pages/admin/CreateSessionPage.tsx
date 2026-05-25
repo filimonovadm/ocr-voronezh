@@ -9,6 +9,7 @@ import { citiesApi, sessionsApi, trainersApi, venuesApi } from "@/api/endpoints"
 import { SESSION_TYPE_LABEL } from "@/lib/utils";
 import type { Difficulty, SessionType } from "@/types";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { useAuthStore } from "@/store/auth";
 
 const schema = z.object({
   title: z.string().min(3, "Минимум 3 символа"),
@@ -29,6 +30,9 @@ type Form = z.infer<typeof schema>;
 export function CreateSessionPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user } = useAuthStore();
+  const isAdmin = user?.role === "admin";
+  const backTo = isAdmin ? "/admin" : "/trainer";
   const { data: cities = [] } = useQuery({ queryKey: ["cities"], queryFn: citiesApi.list });
   const { data: venues = [] } = useQuery({ queryKey: ["venues"], queryFn: () => venuesApi.list() });
   const { data: trainers = [] } = useQuery({ queryKey: ["trainers-all"], queryFn: () => trainersApi.list() });
@@ -60,7 +64,7 @@ export function CreateSessionPage() {
     onSuccess: () => {
       toast.success("Тренировка создана");
       queryClient.invalidateQueries({ queryKey: ["sessions"] });
-      navigate("/admin");
+      navigate(backTo);
     },
     onError: () => toast.error("Не удалось создать"),
   });
@@ -70,7 +74,7 @@ export function CreateSessionPage() {
 
   return (
     <div className="page-pad">
-      <PageHeader title="Новая тренировка" subtitle="Создание расписания" backTo="/admin" />
+      <PageHeader title="Новая тренировка" subtitle="Создание расписания" backTo={backTo} />
 
       <form onSubmit={handleSubmit((v) => createMut.mutate(v))} className="space-y-3 animate-fade-up">
         <Field label="НАЗВАНИЕ" error={errors.title?.message}>

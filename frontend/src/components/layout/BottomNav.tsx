@@ -20,7 +20,7 @@ export function BottomNav() {
       <nav className="sticky bottom-0 left-0 right-0 z-40 bg-bg/90 backdrop-blur-xl border-t border-surface-border md:hidden">
         <div className="grid grid-cols-4 gap-1 px-2 pt-2 bottom-nav-safe">
           <AdminTab to="/admin" label="Дашборд" />
-          <AdminTab to="/admin/sessions/new" label="Тренировка" />
+          <AdminTab to="/trainer-area/sessions/new" label="Тренировка" />
           <AdminTab to="/admin/trainers/new" label="Тренер" />
           <AdminTab to="/admin/news/new" label="Новость" />
         </div>

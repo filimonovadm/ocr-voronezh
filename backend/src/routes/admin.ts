@@ -1,9 +1,10 @@
 import { FastifyInstance } from 'fastify';
 import { v4 as uuidv4 } from 'uuid';
+import bcrypt from 'bcryptjs';
 import { TypedValues } from 'ydb-sdk';
 import { getDriver } from '../db/client';
 import { requireAdmin, requireAuth } from '../middleware/auth';
-import { optStr, optJson } from '../db/params';
+import { optStr } from '../db/params';
 import { queryRows, execQuery } from '../db/helpers';
 
 export async function adminRoutes(app: FastifyInstance): Promise<void> {
@@ -63,19 +64,64 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ success: true, data: { updated: true } });
   });
 
-  app.post('/trainers', { preHandler: requireAdmin }, async (request, reply) => {
-    const { name, city, bio, specializations, titles, photo_url } = request.body as Record<string, unknown>;
-    if (!name || !city) return reply.status(400).send({ success: false, error: 'name and city required' });
+  app.get('/trainers', { preHandler: requireAdmin }, async (request, reply) => {
     const driver = await getDriver();
-    const id = uuidv4();
+    const rows = await queryRows(driver,
+      `SELECT t.id, t.user_id, t.name, t.bio, t.city, t.specializations, t.titles, t.photo_url,
+              t.rating, t.reviews_count, t.is_active, t.created_at,
+              u.email
+       FROM trainers AS t
+       LEFT JOIN users AS u ON u.id = t.user_id
+       ORDER BY t.created_at DESC LIMIT 200;`
+    );
+    return reply.send({ success: true, data: { trainers: rows } });
+  });
+
+  app.post('/trainers', { preHandler: requireAdmin }, async (request, reply) => {
+    const { email, password, name, city, bio, specializations, titles, photo_url } = request.body as Record<string, unknown>;
+    if (!email || !password || !name || !city) {
+      return reply.status(400).send({ success: false, error: 'email, password, name and city are required' });
+    }
+    const driver = await getDriver();
+
+    const existing = await queryRows(driver, 'SELECT id FROM users WHERE email = $email LIMIT 1;', {
+      $email: TypedValues.utf8(String(email)),
+    });
+    if (existing.length > 0) {
+      return reply.status(409).send({ success: false, error: 'User with this email already exists' });
+    }
+
+    const userId = uuidv4();
+    const trainerId = uuidv4();
     const now = Date.now();
+    const passwordHash = await bcrypt.hash(String(password), 10);
+    const fullName = String(name);
+
+    await execQuery(driver,
+      `UPSERT INTO users (id, email, phone, password_hash, name, city, level, avatar_url, role, created_at, updated_at)
+       VALUES ($id, $email, $phone, $password_hash, $name, $city, $level, $avatar_url, $role, $created_at, $updated_at);`,
+      {
+        $id: TypedValues.utf8(userId),
+        $email: optStr(String(email)),
+        $phone: optStr(undefined),
+        $password_hash: TypedValues.utf8(passwordHash),
+        $name: TypedValues.utf8(fullName),
+        $city: optStr(city != null ? String(city) : undefined),
+        $level: TypedValues.utf8('beginner'),
+        $avatar_url: optStr(undefined),
+        $role: TypedValues.utf8('trainer'),
+        $created_at: TypedValues.uint64(now),
+        $updated_at: TypedValues.uint64(now),
+      }
+    );
+
     await execQuery(driver,
       `UPSERT INTO trainers (id, user_id, name, bio, city, specializations, titles, photo_url, rating, reviews_count, is_active, created_at)
        VALUES ($id, $uid, $name, $bio, $city, $specs, $titles, $photo, $rating, $cnt, $active, $now);`,
       {
-        $id: TypedValues.utf8(id),
-        $uid: TypedValues.utf8(id),
-        $name: TypedValues.utf8(String(name)),
+        $id: TypedValues.utf8(trainerId),
+        $uid: TypedValues.utf8(userId),
+        $name: TypedValues.utf8(fullName),
         $bio: optStr(bio != null ? String(bio) : undefined),
         $city: TypedValues.utf8(String(city)),
         $specs: TypedValues.json(JSON.stringify(specializations || [])),
@@ -87,7 +133,84 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         $now: TypedValues.uint64(now),
       }
     );
-    return reply.status(201).send({ success: true, data: { id } });
+
+    return reply.status(201).send({ success: true, data: { id: trainerId, userId, email } });
+  });
+
+  app.put('/trainers/:id', { preHandler: requireAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { name, city, bio, specializations, titles, photo_url } = request.body as Record<string, unknown>;
+    const driver = await getDriver();
+
+    const existing = await queryRows(driver, 'SELECT id FROM trainers WHERE id = $id LIMIT 1;', {
+      $id: TypedValues.utf8(id),
+    });
+    if (!existing.length) return reply.status(404).send({ success: false, error: 'Trainer not found' });
+
+    await execQuery(driver,
+      `UPDATE trainers SET
+         name = COALESCE($name, name),
+         city = COALESCE($city, city),
+         bio = COALESCE($bio, bio),
+         specializations = COALESCE($specs, specializations),
+         titles = COALESCE($titles, titles),
+         photo_url = COALESCE($photo, photo_url)
+       WHERE id = $id;`,
+      {
+        $id: TypedValues.utf8(id),
+        $name: optStr(name != null ? String(name) : undefined),
+        $city: optStr(city != null ? String(city) : undefined),
+        $bio: optStr(bio != null ? String(bio) : undefined),
+        $specs: specializations != null
+          ? TypedValues.json(JSON.stringify(specializations))
+          : optStr(undefined),
+        $titles: titles != null
+          ? TypedValues.json(JSON.stringify(titles))
+          : optStr(undefined),
+        $photo: optStr(photo_url != null ? String(photo_url) : undefined),
+      }
+    );
+
+    if (name) {
+      const trainerRows = await queryRows(driver, 'SELECT user_id FROM trainers WHERE id = $id LIMIT 1;', {
+        $id: TypedValues.utf8(id),
+      });
+      if (trainerRows.length && trainerRows[0].user_id) {
+        await execQuery(driver,
+          'UPDATE users SET name = $name, updated_at = $now WHERE id = $uid;',
+          {
+            $name: TypedValues.utf8(String(name)),
+            $now: TypedValues.uint64(Date.now()),
+            $uid: TypedValues.utf8(String(trainerRows[0].user_id)),
+          }
+        );
+      }
+    }
+
+    return reply.send({ success: true, data: { updated: true } });
+  });
+
+  app.delete('/trainers/:id', { preHandler: requireAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const driver = await getDriver();
+
+    const trainerRows = await queryRows(driver, 'SELECT id, user_id FROM trainers WHERE id = $id LIMIT 1;', {
+      $id: TypedValues.utf8(id),
+    });
+    if (!trainerRows.length) return reply.status(404).send({ success: false, error: 'Trainer not found' });
+
+    await execQuery(driver, 'UPDATE trainers SET is_active = false WHERE id = $id;', {
+      $id: TypedValues.utf8(id),
+    });
+
+    if (trainerRows[0].user_id) {
+      await execQuery(driver, 'UPDATE users SET role = $role WHERE id = $uid;', {
+        $role: TypedValues.utf8('athlete'),
+        $uid: TypedValues.utf8(String(trainerRows[0].user_id)),
+      });
+    }
+
+    return reply.send({ success: true, data: { deleted: true } });
   });
 
   app.get('/users', { preHandler: requireAdmin }, async (request, reply) => {

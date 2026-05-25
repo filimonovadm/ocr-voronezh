@@ -642,7 +642,7 @@ export function SchedulePage() {
 
       {isTrainerOrAdmin && (
         <button
-          onClick={() => navigate("/admin/sessions/new")}
+          onClick={() => navigate("/trainer-area/sessions/new")}
           className="fixed bottom-20 right-4 md:bottom-8 md:right-8 z-40 w-14 h-14 rounded-full bg-primary shadow-glow flex items-center justify-center text-white text-2xl font-bold hover:bg-primary/90 transition-colors"
           title="Создать тренировку"
         >

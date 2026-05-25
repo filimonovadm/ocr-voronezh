@@ -20,7 +20,7 @@ const USER_NAV: NavItem[] = [
 
 const ADMIN_NAV: NavItem[] = [
   { to: "/admin", label: "Дашборд", end: true },
-  { to: "/admin/sessions/new", label: "Тренировка" },
+  { to: "/trainer-area/sessions/new", label: "Тренировка" },
   { to: "/admin/trainers/new", label: "Тренер" },
   { to: "/admin/news/new", label: "Новость" },
 ];
