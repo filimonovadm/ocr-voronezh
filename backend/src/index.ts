@@ -11,6 +11,7 @@ import { newsRoutes } from './routes/news';
 import { familyRoutes } from './routes/family';
 import { adminRoutes } from './routes/admin';
 import { cityRoutes } from './routes/cities';
+import { venueRoutes } from './routes/venues';
 import { paymentRoutes } from './routes/payments';
 import { qrRoutes } from './routes/qr';
 import { closeDriver } from './db/client';
@@ -48,6 +49,7 @@ app.register(newsRoutes, { prefix: '/api/news' });
 app.register(familyRoutes, { prefix: '/api/family' });
 app.register(adminRoutes, { prefix: '/api/admin' });
 app.register(cityRoutes, { prefix: '/api/cities' });
+app.register(venueRoutes, { prefix: '/api/venues' });
 app.register(paymentRoutes, { prefix: '/api/payments' });
 app.register(qrRoutes, { prefix: '/api/qr' });
 
