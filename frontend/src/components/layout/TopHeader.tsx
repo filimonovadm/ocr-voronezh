@@ -1,5 +1,5 @@
 import { Bell, Calendar, CheckSquare, Newspaper, Users } from "lucide-react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { CitySelector } from "./CitySelector";
 import { useAuthStore } from "@/store/auth";
 import { cn } from "@/lib/utils";
@@ -28,7 +28,6 @@ const ADMIN_NAV: NavItem[] = [
 export function TopHeader() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
-  const isAdminPath = useLocation().pathname.startsWith("/admin");
   const isAdmin = user?.role === "admin";
   const initials = `${user?.firstName?.[0] ?? ""}${user?.lastName?.[0] ?? ""}`.toUpperCase();
 
