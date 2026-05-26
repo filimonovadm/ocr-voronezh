@@ -1,6 +1,6 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
 import { v4 as uuidv4 } from 'uuid';
-import { TypedValues, TypedData } from 'ydb-sdk';
+import { TypedValues, TypedData, Types } from 'ydb-sdk';
 import { getDriver } from '../db/client';
 import { requireAuth } from '../middleware/auth';
 
@@ -77,8 +77,8 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
           $session_id: TypedValues.utf8(session_id),
           $booker_id: TypedValues.utf8(booker_id),
           $status: TypedValues.utf8(status),
-          $guest_name: guest_name ? TypedValues.utf8(guest_name) : TypedValues.optional(TypedValues.utf8('')),
-          $guest_phone: guest_phone ? TypedValues.utf8(guest_phone) : TypedValues.optional(TypedValues.utf8('')),
+          $guest_name: guest_name ? TypedValues.optional(TypedValues.utf8(guest_name)) : TypedValues.optionalNull(Types.UTF8),
+          $guest_phone: guest_phone ? TypedValues.optional(TypedValues.utf8(guest_phone)) : TypedValues.optionalNull(Types.UTF8),
           $created_at: TypedValues.uint64(now),
         }
       );
