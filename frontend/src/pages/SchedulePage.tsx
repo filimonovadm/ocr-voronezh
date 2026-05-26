@@ -131,6 +131,14 @@ function mskTime(iso: string): string {
   });
 }
 
+function mskDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("ru-RU", {
+    day: "numeric",
+    month: "short",
+    timeZone: MSK_TZ,
+  });
+}
+
 function isSameLocalDay(a: Date, b: Date): boolean {
   return (
     a.getFullYear() === b.getFullYear() &&
@@ -187,7 +195,7 @@ export function SchedulePage() {
   const [selectedDate, setSelectedDate] = useState<Date>(today);
   const [weekAnchor, setWeekAnchor] = useState<Date>(today);
   const [monthAnchor, setMonthAnchor] = useState<Date>(() => startOfMonth(today));
-  const [viewMode, setViewMode] = useState<ViewMode>("month");
+  const [viewMode, setViewMode] = useState<ViewMode>("week");
   const [typeFilter, setTypeFilter] = useState<SessionType | "all">("all");
   const [diffFilter, setDiffFilter] = useState<Difficulty | "all">("all");
 
@@ -447,6 +455,7 @@ export function SchedulePage() {
                 const inMonth = d.getMonth() === monthAnchor.getMonth();
                 const isToday = isSameLocalDay(d, today);
                 const active = isSameLocalDay(d, selectedDate);
+                const isPast = d < today && !isToday;
                 const count = sessionsByDay.get(mskDayKey(d)) ?? 0;
                 return (
                   <button
@@ -459,43 +468,49 @@ export function SchedulePage() {
                       month: "long",
                     })}
                     className={cn(
-                      "relative aspect-square flex flex-col items-center justify-center rounded-xl transition-all overflow-hidden",
+                      "relative aspect-square flex flex-col items-center justify-center rounded-lg transition-all overflow-hidden",
                       active
                         ? "bg-gradient-primary border border-primary text-white shadow-glow-sm"
                         : isToday
                           ? "bg-surface-card border border-primary/55 text-ink hover:border-primary/80"
-                          : inMonth
-                            ? "bg-surface-card border border-surface-border text-ink hover:bg-surface-hover hover:border-primary/30"
-                            : "bg-transparent border border-surface-border/40 hover:bg-surface-raised/50",
+                          : isPast
+                            ? "bg-surface-raised/30 border border-surface-border/30 opacity-50 hover:opacity-70"
+                            : inMonth
+                              ? "bg-surface-card border border-surface-border text-ink hover:bg-surface-hover hover:border-primary/30"
+                              : "bg-transparent border border-surface-border/20 hover:bg-surface-raised/30",
                     )}
                   >
                     <span
                       className={cn(
-                        "h-display text-base md:text-lg leading-none",
+                        "h-display text-sm leading-none",
                         active
                           ? "text-white"
                           : isToday
                             ? "text-primary"
-                            : inMonth
-                              ? "text-ink"
-                              : "text-ink-muted/60",
+                            : isPast
+                              ? "text-ink-muted/50"
+                              : inMonth
+                                ? "text-ink"
+                                : "text-ink-muted/40",
                       )}
                     >
                       {d.getDate()}
                     </span>
                     {count > 0 && (
-                      <div className="absolute bottom-1 md:bottom-1.5 flex items-center gap-0.5">
+                      <div className="absolute bottom-0.5 flex items-center gap-0.5">
                         {Array.from({ length: Math.min(count, 3) }).map(
                           (_, j) => (
                             <span
                               key={j}
                               className={cn(
-                                "h-1 w-1 rounded-full",
+                                "h-0.5 w-0.5 rounded-full",
                                 active
                                   ? "bg-white/85"
-                                  : inMonth
-                                    ? "bg-primary"
-                                    : "bg-primary/50",
+                                  : isPast
+                                    ? "bg-primary/30"
+                                    : inMonth
+                                      ? "bg-primary"
+                                      : "bg-primary/30",
                               )}
                             />
                           ),
@@ -512,6 +527,7 @@ export function SchedulePage() {
             {weekDays.map((d, i) => {
               const active = isSameLocalDay(d, selectedDate);
               const isToday = isSameLocalDay(d, today);
+              const isPast = d < today && !isToday;
               const count = sessionsByDay.get(mskDayKey(d)) ?? 0;
               return (
                 <button
@@ -524,7 +540,9 @@ export function SchedulePage() {
                       ? "bg-gradient-primary border border-primary text-white shadow-glow-sm"
                       : isToday
                         ? "bg-surface-card border border-primary/45 text-ink hover:border-primary/70"
-                        : "bg-surface-card border border-surface-border text-ink-dim hover:bg-surface-hover hover:text-ink",
+                        : isPast
+                          ? "bg-surface-raised/40 border border-surface-border/40 opacity-50 hover:opacity-75"
+                          : "bg-surface-card border border-surface-border text-ink-dim hover:bg-surface-hover hover:text-ink",
                   )}
                   style={{ animationDelay: `${i * 25}ms` }}
                   aria-pressed={active}
@@ -756,8 +774,13 @@ function SessionRow({
       />
       <div className="flex flex-col md:flex-row md:items-stretch p-4 md:p-5 pl-5 md:pl-6 gap-4 md:gap-0">
         <div className="flex md:flex-col items-center md:items-start gap-3 md:gap-1.5 md:w-28 shrink-0 md:pr-5">
-          <div className="h-display text-3xl md:text-[40px] text-primary leading-none">
-            {mskTime(session.startsAt)}
+          <div>
+            <div className="h-display text-3xl md:text-[40px] text-primary leading-none">
+              {mskTime(session.startsAt)}
+            </div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink-muted mt-0.5">
+              {mskDate(session.startsAt)}
+            </div>
           </div>
           <div className="flex items-center gap-1 text-[10px] md:text-[11px] font-bold uppercase tracking-[0.16em] text-ink-muted">
             <Clock className="h-3 w-3" />
