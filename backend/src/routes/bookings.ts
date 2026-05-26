@@ -65,7 +65,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
 
     const isWaitlist = Number(sess.spots_taken) >= Number(sess.capacity);
     const now = Date.now();
-    const status = isWaitlist ? 'waitlisted' : 'confirmed';
+    const status = isWaitlist ? 'waitlisted' : 'booked';
 
     await driver.tableClient.withSession(async (session) => {
       await session.executeQuery(
@@ -105,7 +105,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
     if (!rows.length) return reply.status(404).send({ success: false, error: 'Booking not found' });
 
     const booking = rows[0];
-    const wasConfirmed = String(booking.status) === 'confirmed';
+    const wasConfirmed = String(booking.status) === 'booked';
     const sid = String(booking.session_id);
 
     await driver.tableClient.withSession(async (session) => {
@@ -120,7 +120,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
         const waitlist = waitRs ? normalizeRows(TypedData.createNativeObjects(waitRs) as Record<string, unknown>[]) : [];
         if (waitlist.length) {
           const promotedId = String(waitlist[0].id);
-          await session.executeQuery('UPDATE bookings SET status = "confirmed" WHERE id = $wid;', { $wid: TypedValues.utf8(promotedId) });
+          await session.executeQuery('UPDATE bookings SET status = "booked" WHERE id = $wid;', { $wid: TypedValues.utf8(promotedId) });
           await session.executeQuery('UPDATE sessions SET spots_taken = spots_taken + $one WHERE id = $sid;', { $sid: TypedValues.utf8(sid), $one: TypedValues.uint32(1) });
         }
       }

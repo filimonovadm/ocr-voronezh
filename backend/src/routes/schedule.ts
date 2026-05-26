@@ -146,7 +146,7 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
       `SELECT u.id, u.name, u.email, b.created_at AS booked_at
        FROM bookings AS b
        LEFT JOIN users AS u ON u.id = b.user_id
-       WHERE b.session_id = $sid AND b.status = "confirmed"
+       WHERE b.session_id = $sid AND b.status = "booked"
        ORDER BY b.created_at ASC LIMIT 100;`,
       { $sid: TypedValues.utf8(id) }
     );

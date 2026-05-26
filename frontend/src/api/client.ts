@@ -70,6 +70,38 @@ function normalizeSession(s: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
+function normalizeBooking(b: Record<string, unknown>): Record<string, unknown> {
+  return {
+    id: b.id,
+    sessionId: b.session_id ?? b.sessionId,
+    status: b.status,
+    createdAt: b.created_at ? new Date(Number(b.created_at)).toISOString() : b.createdAt,
+    rating: b.rating ?? null,
+    reviewText: b.review ?? b.reviewText ?? null,
+    session: (b.session_id || b.title) ? {
+      id: b.session_id ?? b.sessionId,
+      title: b.title,
+      type: b.discipline ?? b.type ?? "group",
+      discipline: b.discipline,
+      difficulty: b.difficulty ?? "medium",
+      city: b.city,
+      startsAt: b.start_time ? new Date(Number(b.start_time)).toISOString() : b.startsAt,
+      durationMin: b.duration_minutes ?? b.durationMin,
+      trainer: b.trainer_name ? {
+        id: b.trainer_id ?? null,
+        firstName: (b.trainer_name as string).split(" ")[0] ?? "",
+        lastName: (b.trainer_name as string).split(" ").slice(1).join(" ") ?? "",
+        avatarUrl: b.trainer_photo ?? null,
+      } : (b.session as Record<string, unknown> | undefined)?.trainer ?? null,
+      venue: b.venue_name ? {
+        id: b.venue_id ?? null,
+        name: b.venue_name,
+        address: b.venue_address ?? "",
+      } : (b.session as Record<string, unknown> | undefined)?.venue ?? null,
+    } : b.session ?? null,
+  };
+}
+
 function normalizeTrainer(t: Record<string, unknown>): Record<string, unknown> {
   const name = (t.name as string | undefined) ?? "";
   const parts = name.trim().split(/\s+/);
@@ -117,6 +149,7 @@ apiClient.interceptors.response.use(
             const arr = obj[key] as Record<string, unknown>[];
             if (key === "sessions") response.data = arr.map(normalizeSession);
             else if (key === "trainers") response.data = arr.map(normalizeTrainer);
+            else if (key === "bookings") response.data = arr.map(normalizeBooking);
             else response.data = arr;
           } else {
             response.data = obj;
