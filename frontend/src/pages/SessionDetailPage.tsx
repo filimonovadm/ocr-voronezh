@@ -9,7 +9,9 @@ import {
   Flame,
   ChevronRight,
   Mail,
+  QrCode,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useState } from "react";
@@ -272,6 +274,24 @@ export function SessionDetailPage() {
             Баланс или <span className="text-primary">абонемент</span>
           </div>
         </div>
+      </div>
+
+      <div className="card-surface p-5 mb-4 animate-fade-up" style={{ animationDelay: "260ms" }}>
+        <div className="flex items-center gap-2 mb-3">
+          <QrCode className="h-4 w-4 text-ink-dim" />
+          <span className="section-label">QR-КОД ДЛЯ ОПЛАТЫ</span>
+        </div>
+        <div className="bg-white rounded-2xl p-4 flex items-center justify-center">
+          <QRCodeSVG
+            value="https://heroleague.ru/pay"
+            size={180}
+            level="M"
+            fgColor="#0a0a0a"
+            bgColor="#FFFFFF"
+            includeMargin={false}
+          />
+        </div>
+        <p className="text-xs text-ink-muted text-center mt-3">Отсканируй для оплаты тренировки</p>
       </div>
 
       {session.isUserBooked ? (
