@@ -8,11 +8,12 @@ import {
   Check,
   Flame,
   ChevronRight,
+  Mail,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useState } from "react";
-import { bookingsApi, sessionsApi } from "@/api/endpoints";
+import { bookingsApi, sessionsApi, trainerApi } from "@/api/endpoints";
 import {
   DIFFICULTY_COLOR,
   DIFFICULTY_LABEL,
@@ -27,19 +28,27 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Avatar } from "@/components/ui/Avatar";
 import { StarRating } from "@/components/ui/StarRating";
-import { useAuthStore } from "@/store/auth";
+import { Badge } from "@/components/ui/Badge";
+import { useAuthStore, useIsTrainerOrAdmin } from "@/store/auth";
 import { GuestBookingModal } from "@/components/GuestBookingModal";
 
 export function SessionDetailPage() {
   const { id = "" } = useParams();
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuthStore();
+  const isTrainerOrAdmin = useIsTrainerOrAdmin();
   const [guestModalOpen, setGuestModalOpen] = useState(false);
 
   const { data: session, isLoading } = useQuery({
     queryKey: ["session", id],
     queryFn: () => sessionsApi.getById(id),
     enabled: !!id,
+  });
+
+  const { data: participants = [], isLoading: participantsLoading } = useQuery({
+    queryKey: ["session-participants", id],
+    queryFn: () => trainerApi.sessionParticipants(id),
+    enabled: !!id && isTrainerOrAdmin,
   });
 
   const bookMut = useMutation({
@@ -204,6 +213,54 @@ export function SessionDetailPage() {
         </div>
       )}
 
+      {isTrainerOrAdmin && (
+        <div className="card-surface p-4 mb-3 animate-fade-up" style={{ animationDelay: "220ms" }}>
+          <div className="mb-2 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-ink-dim" />
+              <span className="section-label">УЧАСТНИКИ</span>
+            </div>
+            {!participantsLoading && (
+              <span className="text-[10px] uppercase tracking-[0.2em] text-ink-muted">
+                {participants.length}
+              </span>
+            )}
+          </div>
+
+          {participantsLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-12" />
+              <Skeleton className="h-12" />
+            </div>
+          ) : participants.length === 0 ? (
+            <p className="text-sm text-ink-muted text-center py-2">Нет записавшихся</p>
+          ) : (
+            <div className="divide-y divide-surface-border -mx-4 -mb-4 overflow-hidden rounded-b-2xl">
+              {participants.map((p, i) => {
+                const [first = "", ...rest] = (p.name ?? "").split(/\s+/);
+                const last = rest.join(" ");
+                return (
+                  <div
+                    key={p.bookingId || `${p.userId}-${i}`}
+                    className="px-4 py-3 flex items-center gap-3 hover:bg-surface-hover/40 transition"
+                  >
+                    <Avatar firstName={first} lastName={last} size={36} />
+                    <div className="flex-1 min-w-0">
+                      <div className="font-semibold text-ink text-sm truncate">{p.name ?? "—"}</div>
+                      <div className="flex items-center gap-1.5 text-[11px] text-ink-muted truncate">
+                        <Mail className="h-3 w-3 shrink-0" />
+                        {p.email}
+                      </div>
+                    </div>
+                    <ParticipantBadge status={p.status} />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="flex items-center justify-between mb-3 px-1">
         <div>
           <div className="section-label">ЦЕНА</div>
@@ -274,4 +331,21 @@ function Info({
       <div className="text-sm font-semibold text-ink">{value}</div>
     </div>
   );
+}
+
+function ParticipantBadge({ status }: { status: string }) {
+  switch (status) {
+    case "booked":
+      return <Badge tone="success">Записан</Badge>;
+    case "waitlisted":
+      return <Badge tone="warning">Лист</Badge>;
+    case "attended":
+      return <Badge tone="info">Был</Badge>;
+    case "cancelled":
+      return <Badge tone="muted">Отменён</Badge>;
+    case "no_show":
+      return <Badge tone="danger">Не пришёл</Badge>;
+    default:
+      return <Badge tone="muted">{status}</Badge>;
+  }
 }

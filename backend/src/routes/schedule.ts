@@ -142,14 +142,23 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(403).send({ success: false, error: 'Forbidden' });
     }
 
-    const participants = await queryRows(driver,
-      `SELECT u.id, u.name, u.email, b.created_at AS booked_at
+    const rows = await queryRows(driver,
+      `SELECT u.id AS user_id, u.name AS user_name, u.email AS user_email,
+              b.id AS booking_id, b.guest_name, b.guest_phone, b.created_at AS booked_at, b.status
        FROM bookings AS b
        LEFT JOIN users AS u ON u.id = b.user_id
        WHERE b.session_id = $sid AND b.status = "booked"
        ORDER BY b.created_at ASC LIMIT 100;`,
       { $sid: TypedValues.utf8(id) }
     );
+    const participants = rows.map((r) => ({
+      bookingId: r.booking_id ? String(r.booking_id) : null,
+      userId: r.user_id ? String(r.user_id) : null,
+      name: r.user_name ? String(r.user_name) : (r.guest_name ? String(r.guest_name) : 'Гость'),
+      email: r.user_email ? String(r.user_email) : (r.guest_phone ? String(r.guest_phone) : '—'),
+      status: r.status ? String(r.status) : 'booked',
+      bookedAt: r.booked_at ? String(r.booked_at) : null,
+    }));
     return reply.send({ success: true, data: { participants } });
   });
 }
