@@ -177,7 +177,7 @@ function extractErrorMessage(err: unknown): string {
 export function SchedulePage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { cityId } = useCityStore();
+  const { cityId, cityName } = useCityStore();
   const { isAuthenticated } = useAuthStore();
   const isTrainerOrAdmin = useIsTrainerOrAdmin();
 
@@ -194,11 +194,11 @@ export function SchedulePage() {
 
   const queryFilters = useMemo(
     () => ({
-      cityId: cityId === "all" ? undefined : cityId,
+      cityId: cityId === "all" ? undefined : (cityName ?? cityId),
       type: typeFilter,
       difficulty: diffFilter,
     }),
-    [cityId, typeFilter, diffFilter],
+    [cityId, cityName, typeFilter, diffFilter],
   );
 
   const {

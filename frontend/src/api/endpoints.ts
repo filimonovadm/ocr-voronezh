@@ -119,7 +119,15 @@ export const venuesApi = {
 export const sessionsApi = {
   async list(filters: ScheduleFilters = {}): Promise<TrainingSession[]> {
     return withFallback(
-      async () => (await apiClient.get<TrainingSession[]>("/schedule", { params: filters })).data,
+      async () => {
+        const params: Record<string, string> = {};
+        if (filters.cityId && filters.cityId !== "all") params.city = filters.cityId;
+        if (filters.type && filters.type !== "all") params.type = filters.type;
+        if (filters.difficulty && filters.difficulty !== "all") params.difficulty = filters.difficulty;
+        if (filters.date) params.date = filters.date;
+        if (filters.onlyAvailable) params.has_spots = "true";
+        return (await apiClient.get<TrainingSession[]>("/schedule", { params })).data;
+      },
       async () => {
         let list = [...MOCK_SESSIONS];
         if (filters.cityId) list = list.filter((s) => s.cityId === filters.cityId);

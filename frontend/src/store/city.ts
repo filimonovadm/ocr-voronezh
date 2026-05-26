@@ -3,20 +3,23 @@ import { persist } from "zustand/middleware";
 
 interface CityState {
   cityId: string | "all";
-  setCity: (id: string | "all") => void;
+  cityName: string | null;
+  setCity: (id: string | "all", name?: string) => void;
 }
 
 export const useCityStore = create<CityState>()(
   persist(
     (set) => ({
       cityId: "all",
-      setCity: (id) => set({ cityId: id }),
+      cityName: null,
+      setCity: (id, name) => set({ cityId: id, cityName: name ?? null }),
     }),
     {
       name: "hl_city",
       onRehydrateStorage: () => (state) => {
         if (state && state.cityId === "msk") {
           state.cityId = "all";
+          state.cityName = null;
         }
       },
     },

@@ -57,7 +57,7 @@ export function CitySelector() {
             <button
               key={c.id}
               onClick={() => {
-                setCity(c.id);
+                setCity(c.id, c.name);
                 setOpen(false);
               }}
               className={cn(
