@@ -6,7 +6,6 @@ import { Eye, EyeOff, Flame, Mail, Lock, ArrowRight } from "lucide-react";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/auth";
-import { AuthShell } from "@/components/layout/AuthShell";
 
 const schema = z.object({
   email: z.string().email("Введите корректный email"),
@@ -38,8 +37,8 @@ export function LoginPage() {
   }
 
   return (
-    <AuthShell>
-      <div className="flex-1 flex flex-col">
+    <div className="flex flex-col max-w-md mx-auto w-full px-6 py-8">
+      <div className="flex flex-col">
         <div className="mb-7 animate-fade-up">
           <div className="inline-flex items-center gap-1.5 mb-3 px-3 py-1 rounded-full bg-primary/15 border border-primary/30">
             <Flame className="h-3.5 w-3.5 text-primary" />
@@ -135,6 +134,6 @@ export function LoginPage() {
           </div>
         </div>
       </div>
-    </AuthShell>
+    </div>
   );
 }

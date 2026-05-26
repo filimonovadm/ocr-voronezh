@@ -138,11 +138,10 @@ export function App() {
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
-        <Route path="/login" element={isAuthenticated ? <Navigate to="/schedule" replace /> : <LoginPage />} />
-        <Route path="/register" element={isAuthenticated ? <Navigate to="/schedule" replace /> : <RegisterPage />} />
-
         <Route path="/" element={<MobileShell />}>
           <Route index element={<Navigate to="/schedule" replace />} />
+          <Route path="login" element={isAuthenticated ? <Navigate to="/schedule" replace /> : <LoginPage />} />
+          <Route path="register" element={isAuthenticated ? <Navigate to="/schedule" replace /> : <RegisterPage />} />
           <Route path="schedule" element={<SchedulePage />} />
           <Route path="schedule/:id" element={<SessionDetailPage />} />
           <Route path="trainers" element={<TrainersPage />} />

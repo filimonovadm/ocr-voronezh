@@ -7,7 +7,6 @@ import { ArrowRight, Mail, Lock, User as UserIcon, MapPin } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/auth";
 import { citiesApi } from "@/api/endpoints";
-import { AuthShell } from "@/components/layout/AuthShell";
 
 const schema = z.object({
   firstName: z.string().min(1, "Введите имя"),
@@ -42,8 +41,8 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthShell>
-      <div className="flex-1 flex flex-col">
+    <div className="flex flex-col max-w-md mx-auto w-full px-6 py-8">
+      <div className="flex flex-col">
         <div className="mb-6 animate-fade-up">
           <h1 className="h-display text-display-md text-ink mb-2 leading-[0.95]">
             СТАНЬ
@@ -129,6 +128,6 @@ export function RegisterPage() {
           </div>
         </form>
       </div>
-    </AuthShell>
+    </div>
   );
 }
