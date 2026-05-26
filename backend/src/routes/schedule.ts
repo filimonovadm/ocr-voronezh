@@ -77,13 +77,17 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const driver = await getDriver();
-    const trainerId = caller.id;
 
-    const trainerRows = await queryRows(driver,
-      'SELECT id FROM trainers WHERE user_id = $uid LIMIT 1;',
-      { $uid: TypedValues.utf8(trainerId) }
-    );
-    const resolvedTrainerId = trainerRows.length > 0 ? String(trainerRows[0].id) : trainerId;
+    let resolvedTrainerId: string;
+    if (b.trainer_id && typeof b.trainer_id === 'string') {
+      resolvedTrainerId = b.trainer_id;
+    } else {
+      const trainerRows = await queryRows(driver,
+        'SELECT id FROM trainers WHERE user_id = $uid LIMIT 1;',
+        { $uid: TypedValues.utf8(caller.id) }
+      );
+      resolvedTrainerId = trainerRows.length > 0 ? String(trainerRows[0].id) : caller.id;
+    }
 
     const id = uuidv4();
     const now = Date.now();

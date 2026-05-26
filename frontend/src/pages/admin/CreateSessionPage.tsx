@@ -65,7 +65,7 @@ export function CreateSessionPage() {
         description: values.description,
         trainer_id: values.trainerId,
         venue_id: values.venueId,
-        city: values.cityId,
+        city: cities.find((c) => c.id === values.cityId)?.name ?? values.cityId,
         start_time: new Date(values.startsAt).getTime(),
         duration_minutes: values.durationMin,
         capacity: values.capacity,
