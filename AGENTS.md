@@ -13,7 +13,7 @@ GitHub: https://github.com/filimonovadm/heroleaguetraining (приватный)
 - **Backend**: Node.js + Fastify + TypeScript → Yandex Serverless Container
 - **БД**: YDB Serverless (pay-per-request)
 - **Auth**: JWT в X-Auth-Token header + Google OAuth
-- **CI/CD**: GitHub Actions → auto-deploy on push to main
+- **CI/CD**: GitHub Actions → **автодеплой при push в main** (фронт и бэк деплоятся автоматически, вручную ничего делать не нужно)
 
 ## URLs
 

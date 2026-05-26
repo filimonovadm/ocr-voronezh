@@ -416,7 +416,7 @@ export const newsApi = {
 export const adminApi = {
   async stats(): Promise<AdminStats> {
     return withFallback(
-      async () => (await apiClient.get<AdminStats>("/admin/stats")).data,
+      async () => (await apiClient.get<{ success: boolean; data: AdminStats }>("/admin/stats")).data.data,
       async () => MOCK_ADMIN_STATS,
     );
   },
