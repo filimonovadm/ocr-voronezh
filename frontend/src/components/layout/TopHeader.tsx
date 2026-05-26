@@ -1,4 +1,5 @@
-import { Bell, Calendar, CheckSquare, Newspaper, Users } from "lucide-react";
+import { Bell, Calendar, CheckSquare, LogIn, Newspaper, User, Users } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { CitySelector } from "./CitySelector";
 import { useAuthStore } from "@/store/auth";
@@ -14,7 +15,6 @@ type NavItem = {
 const USER_NAV: NavItem[] = [
   { to: "/schedule", label: "Расписание", icon: Calendar },
   { to: "/trainers", label: "Тренеры", icon: Users },
-  { to: "/my-bookings", label: "Записи", icon: CheckSquare },
   { to: "/news", label: "Новости", icon: Newspaper },
 ];
 
@@ -25,11 +25,83 @@ const ADMIN_NAV: NavItem[] = [
   { to: "/admin/news/new", label: "Новость" },
 ];
 
-export function TopHeader() {
-  const { user } = useAuthStore();
+function ProfileDropdown() {
+  const { user, logout } = useAuthStore();
   const navigate = useNavigate();
-  const isAdmin = user?.role === "admin";
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
   const initials = `${user?.firstName?.[0] ?? ""}${user?.lastName?.[0] ?? ""}`.toUpperCase();
+
+  useEffect(() => {
+    function onClickOutside(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, []);
+
+  function handleLogout() {
+    logout();
+    setOpen(false);
+    navigate("/schedule");
+  }
+
+  return (
+    <div ref={ref} className="relative hidden md:block">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center gap-2.5 pl-1 pr-3 h-10 rounded-full bg-surface-raised border border-surface-border hover:bg-surface-hover transition shrink-0"
+      >
+        <div className="h-8 w-8 rounded-full bg-gradient-primary flex items-center justify-center overflow-hidden shrink-0">
+          {user?.avatarUrl ? (
+            <img src={user.avatarUrl} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span className="text-white font-bold text-xs">{initials || <User className="h-4 w-4" />}</span>
+          )}
+        </div>
+        <span className="text-sm font-semibold text-ink max-w-[110px] truncate">
+          {user?.firstName ?? "Профиль"}
+        </span>
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-full mt-2 w-52 rounded-2xl bg-surface-card border border-surface-border shadow-card z-50 animate-scale-in overflow-hidden">
+          <Link
+            to="/my-bookings"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-surface-hover transition"
+          >
+            <CheckSquare className="h-4 w-4 text-ink-dim" />
+            <span className="font-semibold text-ink">Записи</span>
+          </Link>
+          <Link
+            to="/profile"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-surface-hover transition"
+          >
+            <User className="h-4 w-4 text-ink-dim" />
+            <span className="font-semibold text-ink">Профиль</span>
+          </Link>
+          <div className="divider" />
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-4 py-3 text-sm text-red-400 hover:bg-surface-hover transition"
+          >
+            <LogIn className="h-4 w-4 rotate-180" />
+            <span className="font-semibold">Выйти</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function TopHeader() {
+  const { user, isAuthenticated } = useAuthStore();
+  const isAdmin = user?.role === "admin";
 
   return (
     <header className="sticky top-0 z-40 bg-bg/80 backdrop-blur-xl border-b border-surface-border">
@@ -130,32 +202,30 @@ export function TopHeader() {
         </nav>
 
         <div className="flex items-center gap-2 md:gap-3 ml-auto">
-
           <CitySelector />
-          <button
-            type="button"
-            onClick={() => navigate("/notifications")}
-            className="h-10 w-10 rounded-full bg-surface-raised border border-surface-border flex items-center justify-center hover:bg-surface-hover transition relative shrink-0"
-            aria-label="Уведомления"
-          >
-            <Bell className="h-4 w-4 text-ink" />
-            <span className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-primary animate-pulse_glow" />
-          </button>
-          <Link
-            to="/profile"
-            className="hidden md:flex items-center gap-2.5 pl-1 pr-3 h-10 rounded-full bg-surface-raised border border-surface-border hover:bg-surface-hover transition shrink-0"
-          >
-            <div className="h-8 w-8 rounded-full bg-gradient-primary flex items-center justify-center overflow-hidden shrink-0">
-              {user?.avatarUrl ? (
-                <img src={user.avatarUrl} alt="" className="h-full w-full object-cover" />
-              ) : (
-                <span className="text-white font-bold text-xs">{initials || "?"}</span>
-              )}
-            </div>
-            <span className="text-sm font-semibold text-ink max-w-[110px] truncate">
-              {user?.firstName ?? "Профиль"}
-            </span>
-          </Link>
+
+          {isAuthenticated && (
+            <NavLink
+              to="/notifications"
+              className="h-10 w-10 rounded-full bg-surface-raised border border-surface-border flex items-center justify-center hover:bg-surface-hover transition relative shrink-0"
+              aria-label="Уведомления"
+            >
+              <Bell className="h-4 w-4 text-ink" />
+              <span className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-primary animate-pulse_glow" />
+            </NavLink>
+          )}
+
+          {isAuthenticated ? (
+            <ProfileDropdown />
+          ) : (
+            <Link
+              to="/login"
+              className="hidden md:flex items-center gap-2 px-4 h-10 rounded-full bg-primary hover:bg-primary/90 transition shrink-0"
+            >
+              <LogIn className="h-4 w-4 text-white" />
+              <span className="text-sm font-bold text-white uppercase tracking-wider">Войти</span>
+            </Link>
+          )}
         </div>
       </div>
     </header>

@@ -6,7 +6,7 @@ import { useCityStore } from "@/store/city";
 import { cn } from "@/lib/utils";
 
 export function CitySelector() {
-  const { cityId, setCity } = useCityStore();
+  const { cityId, cityName, setCity } = useCityStore();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -24,7 +24,10 @@ export function CitySelector() {
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
-  const current = cityId === "all" ? "Все города" : cities.find((c) => c.id === cityId)?.name || "—";
+  const current =
+    cityId === "all"
+      ? "Все города"
+      : cities.find((c) => c.id === cityId)?.name ?? cityName ?? "Воронеж";
 
   return (
     <div ref={ref} className="relative">
