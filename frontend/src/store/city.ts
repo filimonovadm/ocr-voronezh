@@ -9,9 +9,16 @@ interface CityState {
 export const useCityStore = create<CityState>()(
   persist(
     (set) => ({
-      cityId: "msk",
+      cityId: "all",
       setCity: (id) => set({ cityId: id }),
     }),
-    { name: "hl_city" },
+    {
+      name: "hl_city",
+      onRehydrateStorage: () => (state) => {
+        if (state && state.cityId === "msk") {
+          state.cityId = "all";
+        }
+      },
+    },
   ),
 );
