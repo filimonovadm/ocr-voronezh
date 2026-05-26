@@ -1,4 +1,4 @@
-import { Bell, Calendar, CheckSquare, Newspaper, Shield, Users } from "lucide-react";
+import { Bell, Calendar, CheckSquare, Newspaper, Users } from "lucide-react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { CitySelector } from "./CitySelector";
 import { useAuthStore } from "@/store/auth";
@@ -29,7 +29,7 @@ export function TopHeader() {
   const { user } = useAuthStore();
   const navigate = useNavigate();
   const isAdminPath = useLocation().pathname.startsWith("/admin");
-  const navItems = isAdminPath ? ADMIN_NAV : USER_NAV;
+  const isAdmin = user?.role === "admin";
   const initials = `${user?.firstName?.[0] ?? ""}${user?.lastName?.[0] ?? ""}`.toUpperCase();
 
   return (
@@ -67,7 +67,7 @@ export function TopHeader() {
         </Link>
 
         <nav className="hidden md:flex items-center gap-1 ml-4 flex-1">
-          {navItems.map((item) => (
+          {USER_NAV.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -99,18 +99,39 @@ export function TopHeader() {
               )}
             </NavLink>
           ))}
+          {isAdmin && (
+            <>
+              <div className="w-px h-5 bg-surface-border mx-1 shrink-0" />
+              {ADMIN_NAV.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    cn(
+                      "relative px-3 lg:px-4 py-2 rounded-xl text-sm font-bold uppercase tracking-wider transition flex items-center gap-2",
+                      isActive
+                        ? "text-primary bg-primary/5"
+                        : "text-ink-dim hover:text-ink hover:bg-surface-hover",
+                    )
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <span>{item.label}</span>
+                      {isActive && (
+                        <span className="absolute -bottom-px left-3 right-3 h-0.5 bg-primary rounded-full shadow-glow-sm" />
+                      )}
+                    </>
+                  )}
+                </NavLink>
+              ))}
+            </>
+          )}
         </nav>
 
         <div className="flex items-center gap-2 md:gap-3 ml-auto">
-          {user?.role === "admin" && !isAdminPath && (
-            <Link
-              to="/admin"
-              className="hidden md:inline-flex h-9 px-3 rounded-full bg-gradient-primary text-white text-xs font-bold uppercase tracking-wider items-center gap-1.5 shadow-glow-sm hover:shadow-glow transition"
-            >
-              <Shield className="h-3.5 w-3.5" />
-              Админ
-            </Link>
-          )}
+
           <CitySelector />
           <button
             type="button"
