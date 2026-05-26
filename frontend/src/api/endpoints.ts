@@ -190,7 +190,29 @@ export const sessionsApi = {
 export const bookingsApi = {
   async my(status?: BookingStatus | "upcoming" | "past" | "waitlisted"): Promise<Booking[]> {
     return withFallback(
-      async () => (await apiClient.get<Booking[]>("/bookings/my", { params: { status } })).data,
+      async () => {
+        const all = (await apiClient.get<Booking[]>("/bookings/my")).data;
+        if (!status) return all;
+        const now = Date.now();
+        if (status === "upcoming") {
+          return all.filter(
+            (b) =>
+              b.status === "booked" &&
+              b.session &&
+              new Date(b.session.startsAt).getTime() > now,
+          );
+        }
+        if (status === "waitlisted") return all.filter((b) => b.status === "waitlisted");
+        if (status === "past") {
+          return all.filter(
+            (b) =>
+              b.status === "attended" ||
+              b.status === "no_show" ||
+              (b.status === "booked" && b.session && new Date(b.session.startsAt).getTime() <= now),
+          );
+        }
+        return all.filter((b) => b.status === status);
+      },
       async () => {
         const all = [...MOCK_BOOKINGS];
         if (!status) return all;
