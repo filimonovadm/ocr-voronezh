@@ -19,6 +19,7 @@ import type { Booking, Difficulty, SessionType, TrainingSession } from "@/types"
 import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { GuestBookingModal } from "@/components/GuestBookingModal";
 import {
   DIFFICULTY_LABEL,
   SESSION_TYPE_LABEL,
@@ -157,6 +158,7 @@ function spotsTone(left: number): SpotsTone {
 
 interface BookVariables {
   sessionId: string;
+  guest?: { name: string; phone: string };
 }
 
 interface ApiErrorShape {
@@ -232,13 +234,14 @@ export function SchedulePage() {
   }, [sessions]);
 
   const bookMut = useMutation<Booking, unknown, BookVariables>({
-    mutationFn: async ({ sessionId }) => {
+    mutationFn: async ({ sessionId, guest }) => {
       if (USE_MOCK) {
         return bookingsApi.create(sessionId);
       }
       const res = await apiClient.post<Booking>("/bookings", {
         session_id: sessionId,
         city_id: cityId === "all" ? undefined : cityId,
+        ...(guest ? { guest_name: guest.name, guest_phone: guest.phone } : {}),
       });
       return res.data;
     },
@@ -634,7 +637,7 @@ export function SchedulePage() {
               delay={i * 40}
               isAuthenticated={isAuthenticated}
               busy={bookMut.isPending && bookMut.variables?.sessionId === s.id}
-              onBook={(id) => bookMut.mutate({ sessionId: id })}
+              onBook={(id, guest) => bookMut.mutate({ sessionId: id, guest })}
             />
           ))}
         </div>
@@ -698,7 +701,7 @@ interface SessionRowProps {
   delay: number;
   isAuthenticated: boolean;
   busy: boolean;
-  onBook: (sessionId: string) => void;
+  onBook: (sessionId: string, guest?: { name: string; phone: string }) => void;
 }
 
 function SessionRow({
@@ -708,6 +711,7 @@ function SessionRow({
   busy,
   onBook,
 }: SessionRowProps) {
+  const [guestModalOpen, setGuestModalOpen] = useState(false);
   const left = session.capacity - session.bookedCount;
   const isFull = left <= 0;
   const isBooked = !!session.isUserBooked;
@@ -718,10 +722,24 @@ function SessionRow({
     e.preventDefault();
     e.stopPropagation();
     if (busy || isFull) return;
+    if (!isAuthenticated) {
+      setGuestModalOpen(true);
+      return;
+    }
     onBook(session.id);
   };
 
   return (
+    <>
+    <GuestBookingModal
+      open={guestModalOpen}
+      onClose={() => setGuestModalOpen(false)}
+      onConfirm={(guest) => {
+        setGuestModalOpen(false);
+        onBook(session.id, guest);
+      }}
+      isPending={busy}
+    />
     <Link
       to={`/schedule/${session.id}`}
       className="card-surface relative block overflow-hidden group hover:border-primary/35 hover:shadow-card transition-all animate-fade-up"
@@ -818,13 +836,6 @@ function SessionRow({
             <span className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-[0.12em] bg-warning/15 text-warning border border-warning/40 min-w-[128px]">
               В листе ожидания
             </span>
-          ) : !isAuthenticated ? (
-            <span
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-[0.12em] bg-surface-hover text-ink-dim border border-surface-border min-w-[128px]"
-              aria-label="Требуется вход"
-            >
-              Войдите, чтобы записаться
-            </span>
           ) : (
             <button
               type="button"
@@ -845,6 +856,7 @@ function SessionRow({
         </div>
       </div>
     </Link>
+    </>
   );
 }
 

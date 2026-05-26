@@ -51,7 +51,7 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ success: true, data: { sessions: paginated, total: filtered.length } });
   });
 
-  app.get('/:id', { preHandler: requireAuth }, async (request, reply) => {
+  app.get('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
     const driver = await getDriver();
     const rows = await queryRows(driver,
