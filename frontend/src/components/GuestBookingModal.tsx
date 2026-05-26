@@ -1,0 +1,76 @@
+import { useState } from "react";
+import { Modal } from "@/components/ui/Modal";
+
+interface GuestBookingData {
+  name: string;
+  phone: string;
+}
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: (data: GuestBookingData) => void;
+  isPending: boolean;
+}
+
+export function GuestBookingModal({ open, onClose, onConfirm, isPending }: Props) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !phone.trim()) return;
+    onConfirm({ name: name.trim(), phone: phone.trim() });
+  };
+
+  const handleClose = () => {
+    if (isPending) return;
+    setName("");
+    setPhone("");
+    onClose();
+  };
+
+  return (
+    <Modal open={open} onClose={handleClose} title="Запись на тренировку">
+      <p className="text-sm text-ink-dim mb-4">
+        Оставьте контакты, и тренер свяжется с вами для подтверждения.
+      </p>
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider text-ink-muted mb-1">
+            Имя
+          </label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Ваше имя"
+            required
+            autoFocus
+            className="w-full bg-surface-hover border border-surface-border rounded-xl px-4 py-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary transition"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider text-ink-muted mb-1">
+            Телефон
+          </label>
+          <input
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="+7 (900) 000-00-00"
+            required
+            className="w-full bg-surface-hover border border-surface-border rounded-xl px-4 py-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary transition"
+          />
+        </div>
+        <button
+          type="submit"
+          disabled={isPending || !name.trim() || !phone.trim()}
+          className="btn-success w-full mt-2"
+        >
+          {isPending ? "Отправляем..." : "Записаться"}
+        </button>
+      </form>
+    </Modal>
+  );
+}

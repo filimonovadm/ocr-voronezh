@@ -216,9 +216,18 @@ export const bookingsApi = {
     );
   },
 
-  async create(sessionId: string): Promise<Booking> {
+  async create(
+    sessionId: string,
+    guest?: { name: string; phone: string },
+  ): Promise<Booking> {
     return withFallback(
-      async () => (await apiClient.post<Booking>(`/bookings`, { sessionId })).data,
+      async () =>
+        (
+          await apiClient.post<Booking>(`/bookings`, {
+            session_id: sessionId,
+            ...(guest ? { guest_name: guest.name, guest_phone: guest.phone } : {}),
+          })
+        ).data,
       async () => {
         await delay(400);
         const session = MOCK_SESSIONS.find((s) => s.id === sessionId);
@@ -228,7 +237,7 @@ export const bookingsApi = {
           id: `b-${Date.now()}`,
           sessionId,
           session,
-          userId: MOCK_USER.id,
+          userId: guest ? `guest:${Date.now()}` : MOCK_USER.id,
           status,
           createdAt: new Date().toISOString(),
         };

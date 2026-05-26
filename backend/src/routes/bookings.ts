@@ -1,18 +1,50 @@
-import { FastifyInstance } from 'fastify';
+import { FastifyInstance, FastifyRequest } from 'fastify';
 import { v4 as uuidv4 } from 'uuid';
 import { TypedValues, TypedData } from 'ydb-sdk';
 import { getDriver } from '../db/client';
 import { requireAuth } from '../middleware/auth';
+
 import { queryRows, execQuery, normalizeRows } from '../db/helpers';
 
+async function tryAuth(request: FastifyRequest): Promise<{ id: string; email: string; role: string } | null> {
+  try {
+    const xAuthToken = request.headers['x-auth-token'];
+    const bearerToken = request.headers['authorization'];
+    const token =
+      (xAuthToken && typeof xAuthToken === 'string' ? xAuthToken : null) ??
+      (bearerToken && typeof bearerToken === 'string' && bearerToken.startsWith('Bearer ')
+        ? bearerToken.slice(7)
+        : null);
+    if (!token) return null;
+    return request.server.jwt.verify<{ id: string; email: string; role: string }>(token);
+  } catch {
+    return null;
+  }
+}
+
 export async function bookingRoutes(app: FastifyInstance): Promise<void> {
-  app.post('/', { preHandler: requireAuth }, async (request, reply) => {
-    const { session_id, for_user_id } = request.body as { session_id: string; for_user_id?: string };
+  app.post('/', async (request, reply) => {
+    const { session_id, for_user_id, guest_name, guest_phone } = request.body as {
+      session_id: string;
+      for_user_id?: string;
+      guest_name?: string;
+      guest_phone?: string;
+    };
     if (!session_id) return reply.status(400).send({ success: false, error: 'session_id required' });
 
+    const authUser = await tryAuth(request);
+    const isGuest = !authUser;
+
+    if (isGuest) {
+      if (!guest_name || !guest_phone) {
+        return reply.status(400).send({ success: false, error: 'guest_name and guest_phone required for unauthenticated booking' });
+      }
+    }
+
     const driver = await getDriver();
-    const { id: booker_id } = request.user;
-    const target_user_id = for_user_id || booker_id;
+    const bookingId = uuidv4();
+    const booker_id = isGuest ? `guest:${bookingId}` : authUser.id;
+    const target_user_id = isGuest ? booker_id : (for_user_id || authUser.id);
 
     const sessionRows = await queryRows(driver,
       'SELECT id, capacity, spots_taken, status, price FROM sessions WHERE id = $id LIMIT 1;',
@@ -23,22 +55,32 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
     const sess = sessionRows[0];
     if (String(sess.status) !== 'active') return reply.status(400).send({ success: false, error: 'Session is not active' });
 
-    const existingRows = await queryRows(driver,
-      'SELECT id FROM bookings WHERE session_id = $sid AND user_id = $uid AND status != "cancelled" LIMIT 1;',
-      { $sid: TypedValues.utf8(session_id), $uid: TypedValues.utf8(target_user_id) }
-    );
-    if (existingRows.length) return reply.status(409).send({ success: false, error: 'Already booked' });
+    if (!isGuest) {
+      const existingRows = await queryRows(driver,
+        'SELECT id FROM bookings WHERE session_id = $sid AND user_id = $uid AND status != "cancelled" LIMIT 1;',
+        { $sid: TypedValues.utf8(session_id), $uid: TypedValues.utf8(target_user_id) }
+      );
+      if (existingRows.length) return reply.status(409).send({ success: false, error: 'Already booked' });
+    }
 
     const isWaitlist = Number(sess.spots_taken) >= Number(sess.capacity);
-    const bookingId = uuidv4();
     const now = Date.now();
     const status = isWaitlist ? 'waitlisted' : 'confirmed';
 
     await driver.tableClient.withSession(async (session) => {
       await session.executeQuery(
-        `UPSERT INTO bookings (id, user_id, session_id, booker_user_id, status, payment_id, rating, review, created_at)
-         VALUES ($id, $user_id, $session_id, $booker_id, $status, NULL, NULL, NULL, $created_at);`,
-        { $id: TypedValues.utf8(bookingId), $user_id: TypedValues.utf8(target_user_id), $session_id: TypedValues.utf8(session_id), $booker_id: TypedValues.utf8(booker_id), $status: TypedValues.utf8(status), $created_at: TypedValues.uint64(now) }
+        `UPSERT INTO bookings (id, user_id, session_id, booker_user_id, status, payment_id, rating, review, guest_name, guest_phone, created_at)
+         VALUES ($id, $user_id, $session_id, $booker_id, $status, NULL, NULL, NULL, $guest_name, $guest_phone, $created_at);`,
+        {
+          $id: TypedValues.utf8(bookingId),
+          $user_id: TypedValues.utf8(target_user_id),
+          $session_id: TypedValues.utf8(session_id),
+          $booker_id: TypedValues.utf8(booker_id),
+          $status: TypedValues.utf8(status),
+          $guest_name: guest_name ? TypedValues.utf8(guest_name) : TypedValues.optional(TypedValues.utf8('')),
+          $guest_phone: guest_phone ? TypedValues.utf8(guest_phone) : TypedValues.optional(TypedValues.utf8('')),
+          $created_at: TypedValues.uint64(now),
+        }
       );
       if (!isWaitlist) {
         await session.executeQuery(

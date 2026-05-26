@@ -57,3 +57,6 @@ yarn-error.log*
 
 # Playwright MCP snapshots
 .playwright-mcp/
+
+# Screenshots
+*.png

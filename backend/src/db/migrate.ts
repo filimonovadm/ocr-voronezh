@@ -182,7 +182,7 @@ async function main(): Promise<void> {
           console.log(`Table '${name}' created`);
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
-          if (message.includes('already exists') || message.includes('AlreadyExists')) {
+          if (message.includes('already exists') || message.includes('AlreadyExists') || message.includes('path exist') || message.includes('Table name conflict') || message.includes('name conflict')) {
             console.log(`Table '${name}' already exists, skipping`);
           } else {
             throw err;
@@ -192,6 +192,8 @@ async function main(): Promise<void> {
 
       const alterStatements = [
         'ALTER TABLE news ADD COLUMN source_id Utf8;',
+        'ALTER TABLE bookings ADD COLUMN guest_name Utf8;',
+        'ALTER TABLE bookings ADD COLUMN guest_phone Utf8;',
       ];
       for (const alter of alterStatements) {
         try {

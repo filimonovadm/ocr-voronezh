@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
+import { useState } from "react";
 import { bookingsApi, sessionsApi } from "@/api/endpoints";
 import {
   DIFFICULTY_COLOR,
@@ -26,10 +27,14 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Avatar } from "@/components/ui/Avatar";
 import { StarRating } from "@/components/ui/StarRating";
+import { useAuthStore } from "@/store/auth";
+import { GuestBookingModal } from "@/components/GuestBookingModal";
 
 export function SessionDetailPage() {
   const { id = "" } = useParams();
   const queryClient = useQueryClient();
+  const { isAuthenticated } = useAuthStore();
+  const [guestModalOpen, setGuestModalOpen] = useState(false);
 
   const { data: session, isLoading } = useQuery({
     queryKey: ["session", id],
@@ -38,9 +43,10 @@ export function SessionDetailPage() {
   });
 
   const bookMut = useMutation({
-    mutationFn: () => bookingsApi.create(id),
+    mutationFn: (guest?: { name: string; phone: string }) => bookingsApi.create(id, guest),
     onSuccess: (b) => {
       toast.success(b.status === "waitlisted" ? "Вы в листе ожидания" : "Запись подтверждена!");
+      setGuestModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ["session", id] });
       queryClient.invalidateQueries({ queryKey: ["bookings"] });
     },
@@ -222,15 +228,30 @@ export function SessionDetailPage() {
           </button>
         </div>
       ) : fullyBooked ? (
-        <button onClick={() => bookMut.mutate()} disabled={bookMut.isPending} className="btn-warning w-full">
+        <button
+          onClick={() => (isAuthenticated ? bookMut.mutate(undefined) : setGuestModalOpen(true))}
+          disabled={bookMut.isPending}
+          className="btn-warning w-full"
+        >
           <Flame className="inline-block h-5 w-5 mr-1" />
           В лист ожидания
         </button>
       ) : (
-        <button onClick={() => bookMut.mutate()} disabled={bookMut.isPending} className="btn-success w-full">
+        <button
+          onClick={() => (isAuthenticated ? bookMut.mutate(undefined) : setGuestModalOpen(true))}
+          disabled={bookMut.isPending}
+          className="btn-success w-full"
+        >
           {bookMut.isPending ? "Запись..." : "Записаться"}
         </button>
       )}
+
+      <GuestBookingModal
+        open={guestModalOpen}
+        onClose={() => setGuestModalOpen(false)}
+        onConfirm={(guest) => bookMut.mutate(guest)}
+        isPending={bookMut.isPending}
+      />
     </div>
   );
 }

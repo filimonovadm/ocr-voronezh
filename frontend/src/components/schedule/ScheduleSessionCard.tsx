@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { useState } from "react";
 import { Check, Hourglass, MapPin } from "lucide-react";
 import { bookingsApi } from "@/api/endpoints";
 import type { TrainingSession } from "@/types";
@@ -10,6 +11,8 @@ import {
   formatRub,
   initials,
 } from "@/lib/utils";
+import { useAuthStore } from "@/store/auth";
+import { GuestBookingModal } from "@/components/GuestBookingModal";
 
 interface Props {
   session: TrainingSession;
@@ -34,17 +37,20 @@ function spotsCopy(left: number): string {
 
 export function ScheduleSessionCard({ session, delay = 0 }: Props) {
   const queryClient = useQueryClient();
+  const { isAuthenticated } = useAuthStore();
+  const [guestModalOpen, setGuestModalOpen] = useState(false);
   const left = session.capacity - session.bookedCount;
   const fullyBooked = left <= 0;
   const booked = !!session.isUserBooked;
   const waitlisted = !!session.isUserWaitlisted;
 
   const bookMut = useMutation({
-    mutationFn: () => bookingsApi.create(session.id),
+    mutationFn: (guest?: { name: string; phone: string }) => bookingsApi.create(session.id, guest),
     onSuccess: (b) => {
       toast.success(
         b.status === "waitlisted" ? "Вы в листе ожидания" : "Запись подтверждена!",
       );
+      setGuestModalOpen(false);
       queryClient.invalidateQueries({ queryKey: ["sessions"] });
       queryClient.invalidateQueries({ queryKey: ["bookings"] });
     },
@@ -55,7 +61,11 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
     e.preventDefault();
     e.stopPropagation();
     if (booked || waitlisted || bookMut.isPending) return;
-    bookMut.mutate();
+    if (!isAuthenticated) {
+      setGuestModalOpen(true);
+      return;
+    }
+    bookMut.mutate(undefined);
   };
 
   const spotsTone: "ok" | "low" | "full" = fullyBooked
@@ -65,6 +75,7 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
       : "ok";
 
   return (
+    <>
     <Link
       to={`/schedule/${session.id}`}
       className={cn(
@@ -182,5 +193,13 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
         </div>
       </div>
     </Link>
+
+    <GuestBookingModal
+      open={guestModalOpen}
+      onClose={() => setGuestModalOpen(false)}
+      onConfirm={(guest) => bookMut.mutate(guest)}
+      isPending={bookMut.isPending}
+    />
+    </>
   );
 }

@@ -141,24 +141,38 @@ export function App() {
         <Route path="/login" element={isAuthenticated ? <Navigate to="/schedule" replace /> : <LoginPage />} />
         <Route path="/register" element={isAuthenticated ? <Navigate to="/schedule" replace /> : <RegisterPage />} />
 
-        <Route
-          path="/"
-          element={
-            <RequireAuth>
-              <MobileShell />
-            </RequireAuth>
-          }
-        >
+        <Route path="/" element={<MobileShell />}>
           <Route index element={<Navigate to="/schedule" replace />} />
           <Route path="schedule" element={<SchedulePage />} />
           <Route path="schedule/:id" element={<SessionDetailPage />} />
           <Route path="trainers" element={<TrainersPage />} />
           <Route path="trainers/:id" element={<TrainerProfilePage />} />
-          <Route path="my-bookings" element={<MyBookingsPage />} />
           <Route path="news" element={<NewsPage />} />
           <Route path="news/:id" element={<NewsDetailPage />} />
-          <Route path="profile" element={<ProfilePage />} />
-          <Route path="notifications" element={<NotificationsPage />} />
+          <Route
+            path="my-bookings"
+            element={
+              <RequireAuth>
+                <MyBookingsPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="profile"
+            element={
+              <RequireAuth>
+                <ProfilePage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="notifications"
+            element={
+              <RequireAuth>
+                <NotificationsPage />
+              </RequireAuth>
+            }
+          />
         </Route>
 
         <Route
