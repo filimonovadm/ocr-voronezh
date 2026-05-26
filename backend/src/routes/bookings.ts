@@ -84,8 +84,8 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
       );
       if (!isWaitlist) {
         await session.executeQuery(
-          'UPDATE sessions SET spots_taken = spots_taken + 1 WHERE id = $id;',
-          { $id: TypedValues.utf8(session_id) }
+          'UPDATE sessions SET spots_taken = spots_taken + $one WHERE id = $id;',
+          { $id: TypedValues.utf8(session_id), $one: TypedValues.uint32(1) }
         );
       }
     });
@@ -111,7 +111,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
     await driver.tableClient.withSession(async (session) => {
       await session.executeQuery('UPDATE bookings SET status = "cancelled" WHERE id = $id;', { $id: TypedValues.utf8(id) });
       if (wasConfirmed) {
-        await session.executeQuery('UPDATE sessions SET spots_taken = spots_taken - 1 WHERE id = $sid AND spots_taken > 0;', { $sid: TypedValues.utf8(sid) });
+        await session.executeQuery('UPDATE sessions SET spots_taken = spots_taken - $one WHERE id = $sid AND spots_taken > 0;', { $sid: TypedValues.utf8(sid), $one: TypedValues.uint32(1) });
         const waitResult = await session.executeQuery(
           'SELECT id FROM bookings WHERE session_id = $sid AND status = "waitlisted" ORDER BY created_at ASC LIMIT 1;',
           { $sid: TypedValues.utf8(sid) }
@@ -121,7 +121,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
         if (waitlist.length) {
           const promotedId = String(waitlist[0].id);
           await session.executeQuery('UPDATE bookings SET status = "confirmed" WHERE id = $wid;', { $wid: TypedValues.utf8(promotedId) });
-          await session.executeQuery('UPDATE sessions SET spots_taken = spots_taken + 1 WHERE id = $sid;', { $sid: TypedValues.utf8(sid) });
+          await session.executeQuery('UPDATE sessions SET spots_taken = spots_taken + $one WHERE id = $sid;', { $sid: TypedValues.utf8(sid), $one: TypedValues.uint32(1) });
         }
       }
     });
