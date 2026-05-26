@@ -150,7 +150,7 @@ export const sessionsApi = {
     );
   },
 
-  async create(payload: Partial<TrainingSession>): Promise<TrainingSession> {
+  async create(payload: Record<string, unknown>): Promise<TrainingSession> {
     return withFallback(
       async () => (await apiClient.post<TrainingSession>("/schedule", payload)).data,
       async () => {

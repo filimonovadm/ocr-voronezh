@@ -58,8 +58,18 @@ export function CreateSessionPage() {
   const createMut = useMutation({
     mutationFn: (values: Form) =>
       sessionsApi.create({
-        ...values,
-        startsAt: new Date(values.startsAt).toISOString(),
+        type: values.type,
+        discipline: values.discipline,
+        difficulty: values.difficulty,
+        title: values.title,
+        description: values.description,
+        trainer_id: values.trainerId,
+        venue_id: values.venueId,
+        city: values.cityId,
+        start_time: new Date(values.startsAt).getTime(),
+        duration_minutes: values.durationMin,
+        capacity: values.capacity,
+        price: values.price,
       }),
     onSuccess: () => {
       toast.success("Тренировка создана");
