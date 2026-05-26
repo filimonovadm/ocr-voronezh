@@ -440,17 +440,17 @@ export function SchedulePage() {
 
         {viewMode === "month" ? (
           <div className="animate-fade-up">
-            <div className="grid grid-cols-7 gap-1 md:gap-1.5 mb-1.5">
+            <div className="grid grid-cols-7 gap-0.5 mb-1">
               {RU_DAYS_HDR.map((d) => (
                 <div
                   key={d}
-                  className="text-center text-[10px] md:text-[11px] font-bold uppercase tracking-[0.18em] text-ink-muted py-1"
+                  className="text-center text-[9px] font-bold uppercase tracking-[0.16em] text-ink-muted/60 py-0.5"
                 >
                   {d}
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-7 gap-1 md:gap-1.5">
+            <div className="grid grid-cols-7 gap-0.5">
               {monthGrid.map((d) => {
                 const inMonth = d.getMonth() === monthAnchor.getMonth();
                 const isToday = isSameLocalDay(d, today);
@@ -468,49 +468,49 @@ export function SchedulePage() {
                       month: "long",
                     })}
                     className={cn(
-                      "relative aspect-square flex flex-col items-center justify-center rounded-lg transition-all overflow-hidden",
+                      "relative flex flex-col items-center justify-center rounded-md transition-all overflow-hidden py-1.5",
                       active
                         ? "bg-gradient-primary border border-primary text-white shadow-glow-sm"
                         : isToday
                           ? "bg-surface-card border border-primary/55 text-ink hover:border-primary/80"
                           : isPast
-                            ? "bg-surface-raised/30 border border-surface-border/30 opacity-50 hover:opacity-70"
+                            ? "bg-surface-raised/20 border border-surface-border/20 opacity-40 hover:opacity-60"
                             : inMonth
-                              ? "bg-surface-card border border-surface-border text-ink hover:bg-surface-hover hover:border-primary/30"
-                              : "bg-transparent border border-surface-border/20 hover:bg-surface-raised/30",
+                              ? "bg-surface-card/70 border border-surface-border/60 text-ink hover:bg-surface-hover hover:border-primary/30"
+                              : "bg-transparent border border-transparent",
                     )}
                   >
                     <span
                       className={cn(
-                        "h-display text-sm leading-none",
+                        "text-[11px] font-semibold leading-none tabular-nums",
                         active
                           ? "text-white"
                           : isToday
                             ? "text-primary"
                             : isPast
-                              ? "text-ink-muted/50"
+                              ? "text-ink-muted/40"
                               : inMonth
                                 ? "text-ink"
-                                : "text-ink-muted/40",
+                                : "text-ink-muted/25",
                       )}
                     >
                       {d.getDate()}
                     </span>
                     {count > 0 && (
-                      <div className="absolute bottom-0.5 flex items-center gap-0.5">
+                      <div className="mt-0.5 flex items-center gap-px">
                         {Array.from({ length: Math.min(count, 3) }).map(
                           (_, j) => (
                             <span
                               key={j}
                               className={cn(
-                                "h-0.5 w-0.5 rounded-full",
+                                "h-px w-1 rounded-full",
                                 active
-                                  ? "bg-white/85"
+                                  ? "bg-white/80"
                                   : isPast
-                                    ? "bg-primary/30"
+                                    ? "bg-primary/25"
                                     : inMonth
-                                      ? "bg-primary"
-                                      : "bg-primary/30",
+                                      ? "bg-primary/70"
+                                      : "bg-primary/20",
                               )}
                             />
                           ),
