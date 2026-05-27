@@ -72,6 +72,7 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
         { $sid: TypedValues.utf8(id), $uid: TypedValues.utf8(caller.id) }
       );
       session.is_user_booked = bookingRows.length > 0;
+      session.user_booking_id = bookingRows.length > 0 ? String(bookingRows[0].id) : null;
     }
     return reply.send({ success: true, data: session });
   });

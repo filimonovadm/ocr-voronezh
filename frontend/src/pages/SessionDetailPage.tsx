@@ -70,6 +70,17 @@ export function SessionDetailPage() {
     onError: () => toast.error("Не удалось записаться"),
   });
 
+  const unbookMut = useMutation({
+    mutationFn: () => bookingsApi.cancel(session!.userBookingId!),
+    onSuccess: () => {
+      toast.success("Запись отменена");
+      queryClient.invalidateQueries({ queryKey: ["session", id] });
+      queryClient.invalidateQueries({ queryKey: ["bookings"] });
+    },
+    onError: () => toast.error("Не удалось отменить запись"),
+  });
+
+
   const cancelMut = useMutation({
     mutationFn: (scope: "single" | "series") => sessionsApi.cancel(id, scope),
     onSuccess: (_data, scope) => {
@@ -369,8 +380,12 @@ export function SessionDetailPage() {
             <Check className="inline-block h-5 w-5 mr-1" />
             Вы записаны
           </button>
-          <button className="w-full py-2 text-xs text-ink-muted hover:text-danger transition">
-            Отменить запись
+          <button
+            onClick={() => unbookMut.mutate()}
+            disabled={unbookMut.isPending}
+            className="w-full py-2 text-xs text-ink-muted hover:text-danger transition disabled:opacity-50"
+          >
+            {unbookMut.isPending ? "Отменяем..." : "Отменить запись"}
           </button>
         </div>
       ) : fullyBooked ? (

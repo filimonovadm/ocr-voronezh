@@ -89,6 +89,7 @@ export interface TrainingSession {
   description?: string;
   isUserBooked?: boolean;
   isUserWaitlisted?: boolean;
+  userBookingId?: string | null;
   recurrenceId?: string;
 }
 
