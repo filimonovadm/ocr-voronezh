@@ -236,7 +236,7 @@ jobs:
     name: Rollback on Failure
     runs-on: ubuntu-latest
     needs: [deploy-backend, deploy-frontend, smoke-tests]
-    if: failure() && needs.smoke-tests.result == 'failure'
+    if: always() && needs.smoke-tests.result == 'failure'
 
     steps:
       - name: Set up YC CLI
