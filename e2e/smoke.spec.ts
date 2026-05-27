@@ -5,7 +5,7 @@ const BACKEND = 'https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net';
 test.describe('Smoke', () => {
   test('backend health check', async ({ request }) => {
     const res = await request.get(`${BACKEND}/health`);
-    expect(res.status()).toBe(500);
+    expect(res.status()).toBe(200);
   });
 
   test('homepage loads', async ({ page }) => {
