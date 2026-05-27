@@ -62,3 +62,6 @@ yarn-error.log*
 *.png
 *.jpeg
 *.jpg
+
+# Brand assets (large files, not for git)
+логотипы ocr/
