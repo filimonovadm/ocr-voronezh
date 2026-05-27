@@ -1,0 +1,23 @@
+{
+  "name": "heroleaguetraining",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test:e2e": "playwright test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/filimonovadm/heroleaguetraining.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/filimonovadm/heroleaguetraining/issues"
+  },
+  "homepage": "https://github.com/filimonovadm/heroleaguetraining#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.60.0"
+  }
+}
