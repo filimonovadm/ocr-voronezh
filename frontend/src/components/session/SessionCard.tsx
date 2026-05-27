@@ -8,6 +8,8 @@ import {
   SESSION_TYPE_LABEL,
   formatTime,
   spotBadge,
+  ruDayShort,
+  ruMonthShort,
 } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 
@@ -28,12 +30,18 @@ export function SessionCard({ session, delay = 0 }: Props) {
       style={{ animationDelay: `${delay}ms` }}
     >
       <div className="flex items-stretch gap-3">
-        <div className="flex flex-col items-center pt-0.5 w-12 shrink-0 relative">
+        <div className="flex flex-col items-center pt-0.5 w-14 shrink-0 relative">
           <span
             className="h-2.5 w-2.5 rounded-full mb-1.5 shrink-0"
             style={{ background: dotColor, boxShadow: `0 0 10px ${dotColor}80` }}
           />
           <div className="h-display text-xl text-ink leading-none">{formatTime(session.startsAt)}</div>
+          <div className="text-[9px] uppercase tracking-wider text-ink-dim mt-0.5 leading-tight">
+            {ruDayShort(new Date(session.startsAt))}
+          </div>
+          <div className="text-[9px] text-ink-muted leading-tight">
+            {new Date(session.startsAt).getDate()} {ruMonthShort(new Date(session.startsAt))}
+          </div>
           <div className="text-[9px] uppercase tracking-wider text-ink-muted mt-1">{session.durationMin} мин</div>
         </div>
 
