@@ -2,7 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { v4 as uuidv4 } from 'uuid';
 import { TypedValues } from 'ydb-sdk';
 import { getDriver } from '../db/client';
-import { requireAuth, requireTrainerOrAdmin, JwtPayload } from '../middleware/auth';
+import { requireAuth, requireTrainerOrAdmin, optionalAuth, JwtPayload } from '../middleware/auth';
 import { queryRows, execQuery } from '../db/helpers';
 import { optStr } from '../db/params';
 
@@ -51,7 +51,7 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ success: true, data: { sessions: paginated, total: filtered.length } });
   });
 
-  app.get('/:id', async (request, reply) => {
+  app.get('/:id', { preHandler: optionalAuth }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const caller = request.user as JwtPayload | undefined;
     const driver = await getDriver();

@@ -67,3 +67,14 @@ export async function requireAthlete(request: FastifyRequest, reply: FastifyRepl
     reply.status(403).send({ success: false, error: 'Forbidden' });
   }
 }
+
+export async function optionalAuth(request: FastifyRequest): Promise<void> {
+  try {
+    const token = extractToken(request);
+    if (!token) return;
+    const payload = request.server.jwt.verify<JwtPayload>(token);
+    request.user = payload;
+  } catch {
+    // invalid token — treat as unauthenticated
+  }
+}
