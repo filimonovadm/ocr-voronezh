@@ -180,8 +180,16 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
-      - name: Wait for deployment to stabilize
-        run: sleep 15
+      - name: Wait for backend to be ready
+        run: |
+          for i in $(seq 1 20); do
+            status=$(curl -s -o /dev/null -w "%{http_code}" https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net/health)
+            if [ "$status" = "200" ]; then echo "Backend is up"; exit 0; fi
+            echo "Attempt $i: got $status, retrying in 3s..."
+            sleep 3
+          done
+          echo "Backend did not become healthy in time"
+          exit 1
 
       - name: Run smoke tests
         run: npm run test:e2e
