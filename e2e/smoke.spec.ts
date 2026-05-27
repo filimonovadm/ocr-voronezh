@@ -10,7 +10,7 @@ test.describe('Smoke', () => {
 
   test('homepage loads', async ({ page }) => {
     await page.goto('/');
-    await expect(page).toHaveTitle(/Hero League/i);
+    await expect(page).toHaveTitle(/OCR Voronezh/i);
   });
 
   test('schedule page loads', async ({ page }) => {
