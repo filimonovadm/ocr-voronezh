@@ -25,7 +25,9 @@ import {
   SESSION_TYPE_LABEL,
   cn,
   durationLabel,
+  formatBookingOpensAt,
   formatRub,
+  isBookingOpen,
   ruMonthFull,
 } from "@/lib/utils";
 
@@ -735,11 +737,12 @@ function SessionRow({
   const isBooked = !!session.isUserBooked;
   const isWaitlisted = !!session.isUserWaitlisted;
   const tone = spotsTone(left);
+  const bookingOpen = isBookingOpen(session.startsAt);
 
   const handleBookClick: React.MouseEventHandler<HTMLButtonElement> = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    if (busy || isFull) return;
+    if (busy || isFull || !bookingOpen) return;
     if (!isAuthenticated) {
       setGuestModalOpen(true);
       return;
@@ -859,6 +862,15 @@ function SessionRow({
             <span className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-[0.12em] bg-warning/15 text-warning border border-warning/40 min-w-[128px]">
               В листе ожидания
             </span>
+          ) : !bookingOpen ? (
+            <div className="flex flex-col items-end gap-0.5 min-w-[128px]">
+              <span className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-[0.12em] bg-surface-hover text-ink-muted border border-surface-border cursor-not-allowed w-full">
+                Записаться
+              </span>
+              <span className="text-[9px] text-ink-muted text-right leading-tight">
+                Откроется {formatBookingOpensAt(session.startsAt)}
+              </span>
+            </div>
           ) : (
             <button
               type="button"

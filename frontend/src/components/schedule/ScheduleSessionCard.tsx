@@ -8,8 +8,10 @@ import type { TrainingSession } from "@/types";
 import {
   SESSION_TYPE_LABEL,
   cn,
+  formatBookingOpensAt,
   formatRub,
   initials,
+  isBookingOpen,
 } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth";
 import { GuestBookingModal } from "@/components/GuestBookingModal";
@@ -57,10 +59,12 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
     onError: () => toast.error("Не удалось записаться"),
   });
 
+  const bookingOpen = isBookingOpen(session.startsAt);
+
   const handleAction = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (booked || waitlisted || bookMut.isPending) return;
+    if (booked || waitlisted || bookMut.isPending || !bookingOpen) return;
     if (!isAuthenticated) {
       setGuestModalOpen(true);
       return;
@@ -180,7 +184,7 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
               <Hourglass className="h-3 w-3" />
               Лист ожидания
             </button>
-          ) : (
+          ) : bookingOpen ? (
             <button
               type="button"
               onClick={handleAction}
@@ -189,6 +193,15 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
             >
               {bookMut.isPending ? "..." : "Записаться"}
             </button>
+          ) : (
+            <div className="flex flex-col items-end gap-0.5">
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-[0.12em] bg-surface-hover text-ink-muted border border-surface-border cursor-not-allowed">
+                Записаться
+              </span>
+              <span className="text-[9px] text-ink-muted text-right leading-tight">
+                Откроется {formatBookingOpensAt(session.startsAt)}
+              </span>
+            </div>
           )}
         </div>
       </div>

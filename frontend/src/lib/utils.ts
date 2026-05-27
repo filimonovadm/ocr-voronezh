@@ -133,3 +133,18 @@ export function durationLabel(min: number) {
   const m = min % 60;
   return m ? `${h} ч ${m} мин` : `${h} ч`;
 }
+
+export function getBookingOpensAt(startsAt: string): Date {
+  const d = new Date(startsAt);
+  d.setDate(d.getDate() - 2);
+  d.setHours(8, 0, 0, 0);
+  return d;
+}
+
+export function isBookingOpen(startsAt: string): boolean {
+  return new Date() >= getBookingOpensAt(startsAt);
+}
+
+export function formatBookingOpensAt(startsAt: string): string {
+  return formatDateTime(getBookingOpensAt(startsAt).toISOString());
+}

@@ -24,8 +24,10 @@ import {
   SESSION_TYPE_EMOJI,
   SESSION_TYPE_LABEL,
   durationLabel,
+  formatBookingOpensAt,
   formatDateTime,
   formatRub,
+  isBookingOpen,
   spotBadge,
 } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -380,7 +382,7 @@ export function SessionDetailPage() {
           <Flame className="inline-block h-5 w-5 mr-1" />
           В лист ожидания
         </button>
-      ) : (
+      ) : isBookingOpen(session.startsAt) ? (
         <button
           onClick={() => (isAuthenticated ? bookMut.mutate(undefined) : setGuestModalOpen(true))}
           disabled={bookMut.isPending}
@@ -388,6 +390,18 @@ export function SessionDetailPage() {
         >
           {bookMut.isPending ? "Запись..." : "Записаться"}
         </button>
+      ) : (
+        <div className="space-y-1.5">
+          <button
+            disabled
+            className="btn-muted w-full cursor-not-allowed opacity-60"
+          >
+            Записаться
+          </button>
+          <p className="text-center text-xs text-ink-muted">
+            Запись откроется {formatBookingOpensAt(session.startsAt)}
+          </p>
+        </div>
       )}
 
       <GuestBookingModal
