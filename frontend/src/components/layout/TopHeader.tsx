@@ -110,7 +110,7 @@ export function TopHeader() {
           <img
             src="/ocr-cat-logo.jpg"
             alt="OCR Voronezh"
-            className="h-9 md:h-10 w-auto object-contain rounded-lg"
+            className="h-12 md:h-14 w-auto object-contain rounded-lg"
           />
           <div className="leading-none hidden md:block">
             <div className="h-display text-base md:text-lg text-ink leading-none">OCR</div>
