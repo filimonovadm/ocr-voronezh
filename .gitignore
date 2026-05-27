@@ -63,5 +63,10 @@ yarn-error.log*
 *.jpeg
 *.jpg
 
+# Allow logo assets in frontend/public
+!frontend/public/*.jpg
+!frontend/public/*.jpeg
+!frontend/public/*.png
+
 # Brand assets (large files, not for git)
 логотипы ocr/

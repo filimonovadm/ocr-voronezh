@@ -108,31 +108,14 @@ export function TopHeader() {
       <div className="mx-auto w-full max-w-[1440px] flex items-center gap-3 md:gap-6 px-4 md:px-8 h-14 md:h-16">
         <Link to="/schedule" className="flex items-center gap-2 group shrink-0">
           <img
-            src="/hl-logo.png"
-            alt="Hero League Training"
-            className="h-9 md:h-10 w-auto object-contain"
-            onError={(e) => {
-              const target = e.currentTarget;
-              target.style.display = "none";
-              const fallback = target.nextElementSibling as HTMLElement | null;
-              if (fallback) fallback.style.display = "flex";
-            }}
+            src="/ocr-cat-logo.jpg"
+            alt="OCR Voronezh"
+            className="h-9 md:h-10 w-auto object-contain rounded-lg"
           />
-          <div className="relative h-9 w-9 md:h-10 md:w-10 hidden">
-            <div className="absolute inset-0 bg-gradient-primary rounded-xl rotate-3 group-hover:rotate-6 transition-transform" />
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span
-                className="text-white font-black text-base md:text-lg"
-                style={{ fontFamily: "Bebas Neue, sans-serif", letterSpacing: "0.02em" }}
-              >
-                HL
-              </span>
-            </div>
-          </div>
           <div className="leading-none hidden md:block">
-            <div className="h-display text-base md:text-lg text-ink leading-none">HERO LEAGUE</div>
+            <div className="h-display text-base md:text-lg text-ink leading-none">OCR</div>
             <div className="text-[9px] md:text-[10px] uppercase tracking-[0.3em] text-primary mt-0.5">
-              TRAINING
+              VORONEZH
             </div>
           </div>
         </Link>
