@@ -259,7 +259,7 @@ jobs:
           fi
           echo "Rolling back backend to revision: $PREV_REVISION"
           yc serverless container rollback \
-            --container-id ${{ env.CONTAINER_ID }} \
+            --id ${{ env.CONTAINER_ID }} \
             --revision-id "$PREV_REVISION"
           echo "Backend rollback complete"
 
