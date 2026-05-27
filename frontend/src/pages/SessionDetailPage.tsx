@@ -1,4 +1,4 @@
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   MapPin,
@@ -10,6 +10,8 @@ import {
   ChevronRight,
   Mail,
   QrCode,
+  RefreshCw,
+  Trash2,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
@@ -36,10 +38,12 @@ import { GuestBookingModal } from "@/components/GuestBookingModal";
 
 export function SessionDetailPage() {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuthStore();
   const isTrainerOrAdmin = useIsTrainerOrAdmin();
   const [guestModalOpen, setGuestModalOpen] = useState(false);
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
 
   const { data: session, isLoading } = useQuery({
     queryKey: ["session", id],
@@ -62,6 +66,18 @@ export function SessionDetailPage() {
       queryClient.invalidateQueries({ queryKey: ["bookings"] });
     },
     onError: () => toast.error("Не удалось записаться"),
+  });
+
+  const cancelMut = useMutation({
+    mutationFn: (scope: "single" | "series") => sessionsApi.cancel(id, scope),
+    onSuccess: (_data, scope) => {
+      toast.success(scope === "series" ? "Серия тренировок отменена" : "Тренировка отменена");
+      queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["trainer-sessions"] });
+      setCancelDialogOpen(false);
+      navigate(-1);
+    },
+    onError: () => toast.error("Не удалось отменить"),
   });
 
   if (isLoading) {
@@ -260,6 +276,57 @@ export function SessionDetailPage() {
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {isTrainerOrAdmin && (
+        <div className="mb-3 animate-fade-up" style={{ animationDelay: "240ms" }}>
+          <button
+            onClick={() => setCancelDialogOpen(true)}
+            className="w-full py-2.5 rounded-xl border border-danger/40 text-danger text-sm font-semibold flex items-center justify-center gap-2 hover:bg-danger/5 transition"
+          >
+            <Trash2 className="h-4 w-4" />
+            Отменить тренировку
+          </button>
+        </div>
+      )}
+
+      {cancelDialogOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="bg-surface w-full max-w-sm rounded-2xl p-5 space-y-3 animate-fade-up">
+            <h3 className="h-display text-lg text-ink">Отменить тренировку?</h3>
+            <p className="text-sm text-ink-dim">
+              {session.recurrenceId
+                ? "Это повторяющаяся тренировка. Отменить только эту или всю серию?"
+                : "Тренировка будет отменена. Это действие необратимо."}
+            </p>
+            <div className="space-y-2 pt-1">
+              <button
+                onClick={() => cancelMut.mutate("single")}
+                disabled={cancelMut.isPending}
+                className="btn-danger w-full"
+              >
+                Отменить эту тренировку
+              </button>
+              {session.recurrenceId && (
+                <button
+                  onClick={() => cancelMut.mutate("series")}
+                  disabled={cancelMut.isPending}
+                  className="w-full py-2.5 rounded-xl border border-danger/40 text-danger text-sm font-semibold flex items-center justify-center gap-2 hover:bg-danger/5 transition"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  Отменить всю серию
+                </button>
+              )}
+              <button
+                onClick={() => setCancelDialogOpen(false)}
+                disabled={cancelMut.isPending}
+                className="btn-muted w-full"
+              >
+                Назад
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

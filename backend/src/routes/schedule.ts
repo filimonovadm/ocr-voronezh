@@ -89,8 +89,78 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
       resolvedTrainerId = trainerRows.length > 0 ? String(trainerRows[0].id) : caller.id;
     }
 
-    const id = uuidv4();
+    const recurrenceRaw = b.recurrence as { type: string; days: number[] } | undefined;
+    const recurrenceEndDateRaw = b.recurrence_end_date as string | undefined;
+
     const now = Date.now();
+    const baseStartTime = Number(start_time);
+
+    if (recurrenceRaw && recurrenceEndDateRaw && recurrenceRaw.type === 'weekly' && recurrenceRaw.days?.length > 0) {
+      const endDate = new Date(recurrenceEndDateRaw);
+      endDate.setHours(23, 59, 59, 999);
+      const recurrenceId = uuidv4();
+      const recurrenceRule = JSON.stringify(recurrenceRaw);
+
+      const startTimes: number[] = [];
+      const cursor = new Date(baseStartTime);
+      const timeOfDayMs = cursor.getHours() * 3600000 + cursor.getMinutes() * 60000 + cursor.getSeconds() * 1000;
+
+      const iterDate = new Date(baseStartTime);
+      iterDate.setHours(0, 0, 0, 0);
+      const endDay = new Date(endDate);
+      endDay.setHours(0, 0, 0, 0);
+
+      while (iterDate <= endDay) {
+        // getDay() returns 0=Sun…6=Sat; convert to ISO weekday 0=Mon…6=Sun
+        const jsDay = iterDate.getDay();
+        const isoDay = jsDay === 0 ? 6 : jsDay - 1;
+        if (recurrenceRaw.days.includes(isoDay)) {
+          startTimes.push(iterDate.getTime() + timeOfDayMs);
+        }
+        iterDate.setDate(iterDate.getDate() + 1);
+      }
+
+      if (startTimes.length === 0) {
+        return reply.status(400).send({ success: false, error: 'No matching dates in the given range' });
+      }
+
+      const createdIds: string[] = [];
+      for (const st of startTimes) {
+        const id = uuidv4();
+        createdIds.push(id);
+        await execQuery(driver,
+          `UPSERT INTO sessions (id, type, discipline, difficulty, trainer_id, venue_id, title, description,
+           start_time, duration_minutes, capacity, spots_taken, city, price, status, created_at,
+           recurrence_id, recurrence_rule)
+           VALUES ($id, $type, $discipline, $difficulty, $trainer_id, $venue_id, $title, $description,
+           $start_time, $duration_minutes, $capacity, $spots_taken, $city, $price, $status, $created_at,
+           $recurrence_id, $recurrence_rule);`,
+          {
+            $id: TypedValues.utf8(id),
+            $type: TypedValues.utf8(String(type)),
+            $discipline: TypedValues.utf8(String(discipline)),
+            $difficulty: TypedValues.utf8(String(difficulty)),
+            $trainer_id: TypedValues.utf8(resolvedTrainerId),
+            $venue_id: TypedValues.utf8(String(venue_id)),
+            $title: TypedValues.utf8(String(title)),
+            $description: optStr(description != null ? String(description) : undefined),
+            $start_time: TypedValues.uint64(st),
+            $duration_minutes: TypedValues.uint32(Number(duration_minutes)),
+            $capacity: TypedValues.uint32(Number(capacity)),
+            $spots_taken: TypedValues.uint32(0),
+            $city: TypedValues.utf8(String(city)),
+            $price: TypedValues.uint64(Number(price)),
+            $status: TypedValues.utf8('active'),
+            $created_at: TypedValues.uint64(now),
+            $recurrence_id: TypedValues.utf8(recurrenceId),
+            $recurrence_rule: TypedValues.utf8(recurrenceRule),
+          }
+        );
+      }
+      return reply.status(201).send({ success: true, data: { ids: createdIds, recurrence_id: recurrenceId, count: createdIds.length } });
+    }
+
+    const id = uuidv4();
     await execQuery(driver,
       `UPSERT INTO sessions (id, type, discipline, difficulty, trainer_id, venue_id, title, description,
        start_time, duration_minutes, capacity, spots_taken, city, price, status, created_at)
@@ -105,7 +175,7 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
         $venue_id: TypedValues.utf8(String(venue_id)),
         $title: TypedValues.utf8(String(title)),
         $description: optStr(description != null ? String(description) : undefined),
-        $start_time: TypedValues.uint64(Number(start_time)),
+        $start_time: TypedValues.uint64(baseStartTime),
         $duration_minutes: TypedValues.uint32(Number(duration_minutes)),
         $capacity: TypedValues.uint32(Number(capacity)),
         $spots_taken: TypedValues.uint32(0),
@@ -116,6 +186,54 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
       }
     );
     return reply.status(201).send({ success: true, data: { id } });
+  });
+
+  app.delete('/:id', { preHandler: requireTrainerOrAdmin }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { scope } = request.query as { scope?: string };
+    const caller = request.user as JwtPayload;
+    const driver = await getDriver();
+
+    const sessionRows = await queryRows(driver,
+      'SELECT trainer_id, recurrence_id FROM sessions WHERE id = $id LIMIT 1;',
+      { $id: TypedValues.utf8(id) }
+    );
+    if (!sessionRows.length) return reply.status(404).send({ success: false, error: 'Session not found' });
+
+    const trainerRows = await queryRows(driver,
+      'SELECT id FROM trainers WHERE user_id = $uid LIMIT 1;',
+      { $uid: TypedValues.utf8(caller.id) }
+    );
+    const callerTrainerId = trainerRows.length > 0 ? String(trainerRows[0].id) : caller.id;
+    const sessionTrainerId = String(sessionRows[0].trainer_id);
+    const isOwner = sessionTrainerId === callerTrainerId || sessionTrainerId === caller.id;
+    const isAdmin = caller.role === 'admin';
+
+    if (!isOwner && !isAdmin) {
+      return reply.status(403).send({ success: false, error: 'Forbidden' });
+    }
+
+    const recurrenceId = sessionRows[0].recurrence_id ? String(sessionRows[0].recurrence_id) : null;
+
+    if (scope === 'series' && recurrenceId) {
+      const seriesRows = await queryRows(driver,
+        `SELECT id FROM sessions WHERE recurrence_id = $rid AND status = "active";`,
+        { $rid: TypedValues.utf8(recurrenceId) }
+      );
+      for (const row of seriesRows) {
+        await execQuery(driver,
+          `UPDATE sessions SET status = "cancelled" WHERE id = $sid;`,
+          { $sid: TypedValues.utf8(String(row.id)) }
+        );
+      }
+      return reply.send({ success: true, data: { cancelled: seriesRows.length } });
+    }
+
+    await execQuery(driver,
+      `UPDATE sessions SET status = "cancelled" WHERE id = $id;`,
+      { $id: TypedValues.utf8(id) }
+    );
+    return reply.send({ success: true, data: { cancelled: 1 } });
   });
 
   app.get('/:id/participants', { preHandler: requireAuth }, async (request, reply) => {

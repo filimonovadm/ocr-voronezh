@@ -158,6 +158,10 @@ export const sessionsApi = {
     );
   },
 
+  async cancel(id: string, scope: "single" | "series"): Promise<void> {
+    await apiClient.delete(`/schedule/${id}`, { params: { scope } });
+  },
+
   async create(payload: Record<string, unknown>): Promise<TrainingSession> {
     return withFallback(
       async () => (await apiClient.post<TrainingSession>("/schedule", payload)).data,

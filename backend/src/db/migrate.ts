@@ -194,6 +194,8 @@ async function main(): Promise<void> {
         'ALTER TABLE news ADD COLUMN source_id Utf8;',
         'ALTER TABLE bookings ADD COLUMN guest_name Utf8;',
         'ALTER TABLE bookings ADD COLUMN guest_phone Utf8;',
+        'ALTER TABLE sessions ADD COLUMN recurrence_id Utf8;',
+        'ALTER TABLE sessions ADD COLUMN recurrence_rule Utf8;',
       ];
       for (const alter of alterStatements) {
         try {
