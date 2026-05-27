@@ -53,6 +53,8 @@ function normalizeSession(s: Record<string, unknown>): Record<string, unknown> {
     durationMin: s.duration_minutes ?? s.durationMin,
     bookedCount: s.spots_taken ?? s.bookedCount ?? 0,
     recurrenceId: s.recurrence_id ?? s.recurrenceId ?? undefined,
+    isUserBooked: s.is_user_booked ?? s.isUserBooked,
+    isUserWaitlisted: s.is_user_waitlisted ?? s.isUserWaitlisted,
     trainer: s.trainer_name ? {
       id: s.trainer_id,
       firstName: (s.trainer_name as string).split(" ")[0] ?? "",

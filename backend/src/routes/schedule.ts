@@ -53,6 +53,7 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
+    const caller = request.user as JwtPayload | undefined;
     const driver = await getDriver();
     const rows = await queryRows(driver,
       `SELECT s.*, t.name AS trainer_name, t.photo_url AS trainer_photo, t.bio AS trainer_bio, t.rating AS trainer_rating,
@@ -64,7 +65,15 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
       { $id: TypedValues.utf8(id) }
     );
     if (!rows.length) return reply.status(404).send({ success: false, error: 'Session not found' });
-    return reply.send({ success: true, data: rows[0] });
+    const session = rows[0] as Record<string, unknown>;
+    if (caller?.id) {
+      const bookingRows = await queryRows(driver,
+        `SELECT id FROM bookings WHERE session_id = $sid AND user_id = $uid AND status = 'booked' LIMIT 1;`,
+        { $sid: TypedValues.utf8(id), $uid: TypedValues.utf8(caller.id) }
+      );
+      session.is_user_booked = bookingRows.length > 0;
+    }
+    return reply.send({ success: true, data: session });
   });
 
   app.post('/', { preHandler: requireTrainerOrAdmin }, async (request, reply) => {
