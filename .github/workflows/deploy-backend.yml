@@ -1,0 +1,150 @@
+name: Deploy Backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/deploy-backend.yml'
+
+env:
+  YC_FOLDER_ID: b1g7scs6lgrf9ijk4dff
+  YC_REGISTRY: crpdhn2sdv42n950jo8l
+  BACKEND_IMAGE: cr.yandex/crpdhn2sdv42n950jo8l/heroleague-backend
+  CONTAINER_ID: bbaoa8u0si8nb2b4ii0i
+
+jobs:
+  typecheck:
+    name: Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - run: npx tsc --noEmit
+        working-directory: backend
+
+  deploy:
+    name: Build & Deploy
+    runs-on: ubuntu-latest
+    needs: typecheck
+    outputs:
+      previous_revision_id: ${{ steps.prev-revision.outputs.revision_id }}
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login to Yandex Container Registry
+        env:
+          YC_SA_KEY_JSON: ${{ secrets.YC_SA_KEY_JSON }}
+        run: |
+          printf '%s' "$YC_SA_KEY_JSON" | docker login \
+            --username json_key \
+            --password-stdin \
+            cr.yandex
+
+      - name: Build & push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          platforms: linux/amd64
+          tags: ${{ env.BACKEND_IMAGE }}:${{ github.sha }},${{ env.BACKEND_IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deploy to Yandex Serverless Container
+        id: prev-revision
+        run: |
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -a
+          export PATH="$HOME/yandex-cloud/bin:$PATH"
+
+          echo '${{ secrets.YC_SA_KEY_JSON }}' > /tmp/sa-key.json
+          yc config set service-account-key /tmp/sa-key.json
+          yc config set folder-id ${{ env.YC_FOLDER_ID }}
+
+          PREV_REVISION=$(yc serverless container revision list \
+            --container-id ${{ env.CONTAINER_ID }} \
+            --limit 1 \
+            --format json | python3 -c "import sys,json; revs=json.load(sys.stdin); print(revs[0]['id'] if revs else '')" 2>/dev/null || echo "")
+          echo "revision_id=$PREV_REVISION" >> "$GITHUB_OUTPUT"
+
+          yc serverless container revision deploy \
+            --container-id ${{ env.CONTAINER_ID }} \
+            --image ${{ env.BACKEND_IMAGE }}:${{ github.sha }} \
+            --cores 1 \
+            --memory 512MB \
+            --concurrency 16 \
+            --execution-timeout 30s \
+            --service-account-id ${{ secrets.YC_SA_ID }} \
+            --environment JWT_SECRET=${{ secrets.JWT_SECRET }} \
+            --environment YDB_ENDPOINT=${{ secrets.YDB_ENDPOINT }} \
+            --environment YDB_DATABASE=${{ secrets.YDB_DATABASE }} \
+            --environment SA_KEY_B64=${{ secrets.SA_KEY_B64 }} \
+            --environment NODE_ENV=production \
+            --environment GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
+            --environment GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
+
+          rm -f /tmp/sa-key.json
+
+  smoke-test:
+    name: Smoke Test
+    runs-on: ubuntu-latest
+    needs: deploy
+    steps:
+      - name: Wait for backend health
+        run: |
+          for i in $(seq 1 20); do
+            status=$(curl -s -o /dev/null -w "%{http_code}" https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net/health)
+            if [ "$status" = "200" ]; then echo "Backend is up"; exit 0; fi
+            echo "Attempt $i: status=$status, retrying in 3s..."
+            sleep 3
+          done
+          echo "Backend did not become healthy in time"
+          exit 1
+
+  rollback:
+    name: Rollback on Failure
+    runs-on: ubuntu-latest
+    needs: [deploy, smoke-test]
+    if: always() && needs.smoke-test.result == 'failure'
+    steps:
+      - name: Rollback to previous revision
+        env:
+          YC_SA_KEY_JSON: ${{ secrets.YC_SA_KEY_JSON }}
+        run: |
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -a
+          export PATH="$HOME/yandex-cloud/bin:$PATH"
+          echo '${{ secrets.YC_SA_KEY_JSON }}' > /tmp/sa-key.json
+          yc config set service-account-key /tmp/sa-key.json
+          yc config set folder-id ${{ env.YC_FOLDER_ID }}
+
+          PREV_REVISION="${{ needs.deploy.outputs.previous_revision_id }}"
+          if [ -z "$PREV_REVISION" ]; then
+            echo "No previous revision, skipping rollback"
+            exit 0
+          fi
+          yc serverless container rollback \
+            --id ${{ env.CONTAINER_ID }} \
+            --revision-id "$PREV_REVISION"
+
+          rm -f /tmp/sa-key.json
