@@ -417,7 +417,12 @@ export const familyApi = {
 export const newsApi = {
   async list(filters: { type?: NewsType | "all"; cityId?: string } = {}): Promise<NewsItem[]> {
     return withFallback(
-      async () => (await apiClient.get<NewsItem[]>("/news", { params: filters })).data,
+      async () => {
+        const params: Record<string, string> = {};
+        if (filters.type && filters.type !== "all") params.type = filters.type;
+        if (filters.cityId) params.city = filters.cityId;
+        return (await apiClient.get<NewsItem[]>("/news", { params })).data;
+      },
       async () => {
         let list = [...MOCK_NEWS];
         if (filters.type && filters.type !== "all") list = list.filter((n) => n.type === filters.type);

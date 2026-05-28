@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Flame, Gift, Newspaper } from "lucide-react";
+import { Flame, Gift, Newspaper, Plus } from "lucide-react";
 import { newsApi } from "@/api/endpoints";
 import { useCityStore } from "@/store/city";
+import { useIsTrainerOrAdmin } from "@/store/auth";
 import type { NewsItem, NewsType } from "@/types";
 import { cn, formatDate } from "@/lib/utils";
 import { SkeletonCard } from "@/components/ui/Skeleton";
@@ -19,6 +20,7 @@ const TYPE_TABS: Array<{ value: NewsType | "all"; label: string }> = [
 export function NewsPage() {
   const { cityId } = useCityStore();
   const [type, setType] = useState<NewsType | "all">("all");
+  const isTrainerOrAdmin = useIsTrainerOrAdmin();
 
   const filters = useMemo(
     () => ({
@@ -35,11 +37,22 @@ export function NewsPage() {
 
   return (
     <div className="page-pad">
-      <div className="mb-4 animate-fade-up">
-        <div className="section-label mb-1">Жизнь клуба</div>
-        <h1 className="h-display text-display-md text-ink leading-[0.95]">
-          НО<span className="text-primary">ВО</span>СТИ
-        </h1>
+      <div className="mb-4 animate-fade-up flex items-start justify-between">
+        <div>
+          <div className="section-label mb-1">Жизнь клуба</div>
+          <h1 className="h-display text-display-md text-ink leading-[0.95]">
+            НО<span className="text-primary">ВО</span>СТИ
+          </h1>
+        </div>
+        {isTrainerOrAdmin && (
+          <Link
+            to="/news/new"
+            className="mt-1 flex items-center gap-1.5 btn-primary px-3 py-2 text-xs font-semibold"
+          >
+            <Plus className="h-4 w-4" />
+            Добавить
+          </Link>
+        )}
       </div>
 
       <div className="flex gap-1.5 overflow-x-auto hide-scrollbar -mx-4 px-4 pb-2 mb-4">

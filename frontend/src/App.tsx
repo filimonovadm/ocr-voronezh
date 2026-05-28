@@ -147,6 +147,14 @@ export function App() {
           <Route path="trainers" element={<TrainersPage />} />
           <Route path="trainers/:id" element={<TrainerProfilePage />} />
           <Route path="news" element={<NewsPage />} />
+          <Route
+            path="news/new"
+            element={
+              <RequireTrainerOrAdmin>
+                <CreateNewsPage />
+              </RequireTrainerOrAdmin>
+            }
+          />
           <Route path="news/:id" element={<NewsDetailPage />} />
           <Route
             path="my-bookings"

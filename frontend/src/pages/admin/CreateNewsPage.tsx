@@ -1,7 +1,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { RefreshCw, Save } from "lucide-react";
@@ -18,6 +18,8 @@ type Form = z.infer<typeof schema>;
 
 export function CreateNewsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = location.pathname.startsWith("/admin") ? "/admin" : "/news";
   const queryClient = useQueryClient();
   const { data: cities = [] } = useQuery({ queryKey: ["cities"], queryFn: citiesApi.list });
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<Form>({
@@ -36,7 +38,7 @@ export function CreateNewsPage() {
     onSuccess: () => {
       toast.success("Опубликовано");
       queryClient.invalidateQueries({ queryKey: ["news"] });
-      navigate("/admin");
+      navigate(backTo);
     },
   });
 
@@ -59,7 +61,7 @@ export function CreateNewsPage() {
 
   return (
     <div className="page-pad">
-      <PageHeader title="Новая новость" backTo="/admin" />
+      <PageHeader title="Новая новость" backTo={backTo} />
 
       <button
         type="button"

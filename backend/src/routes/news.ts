@@ -2,7 +2,7 @@ import { FastifyInstance } from 'fastify';
 import { v4 as uuidv4 } from 'uuid';
 import { TypedValues } from 'ydb-sdk';
 import { getDriver } from '../db/client';
-import { requireAdmin } from '../middleware/auth';
+import { requireAdmin, requireTrainerOrAdmin } from '../middleware/auth';
 import { queryRows, execQuery } from '../db/helpers';
 import { optStr } from '../db/params';
 
@@ -72,7 +72,7 @@ export async function newsRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ success: true, data: rows[0] });
   });
 
-  app.post('/', { preHandler: requireAdmin }, async (request, reply) => {
+  app.post('/', { preHandler: requireTrainerOrAdmin }, async (request, reply) => {
     const { title, body, image_url, type, city } = request.body as { title: string; body: string; image_url?: string; type: string; city?: string };
     if (!title || !body || !type) return reply.status(400).send({ success: false, error: 'title, body, type required' });
 
