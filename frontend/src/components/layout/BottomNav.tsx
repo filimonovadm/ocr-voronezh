@@ -15,6 +15,7 @@ export function BottomNav() {
   const { user } = useAuthStore();
   const isAdminPath = useLocation().pathname.startsWith("/admin");
   const isAdmin = user?.role === "admin";
+  const isTrainer = user?.role === "trainer";
 
   return (
     <nav className="sticky bottom-0 left-0 right-0 z-40 bg-bg/90 backdrop-blur-xl border-t border-surface-border md:hidden">
@@ -50,16 +51,22 @@ export function BottomNav() {
           <AdminTab to="/admin/news/new" label="Новость" />
         </div>
       )}
-      {!isAdmin && <div className="bottom-nav-safe" />}
+      {isTrainer && (
+        <div className="grid grid-cols-2 gap-1 px-2 pt-1 bottom-nav-safe border-t border-surface-border/50">
+          <AdminTab to="/trainer" label="Мои тренировки" end />
+          <AdminTab to="/trainer-area/sessions/new" label="Создать" />
+        </div>
+      )}
+      {!isAdmin && !isTrainer && <div className="bottom-nav-safe" />}
     </nav>
   );
 }
 
-function AdminTab({ to, label }: { to: string; label: string }) {
+function AdminTab({ to, label, end }: { to: string; label: string; end?: boolean }) {
   return (
     <NavLink
       to={to}
-      end={to === "/admin"}
+      end={end ?? to === "/admin"}
       className={({ isActive }) =>
         cn(
           "flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition text-xs font-bold uppercase tracking-wider relative",

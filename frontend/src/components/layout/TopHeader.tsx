@@ -25,6 +25,11 @@ const ADMIN_NAV: NavItem[] = [
   { to: "/admin/news/new", label: "Новость" },
 ];
 
+const TRAINER_NAV: NavItem[] = [
+  { to: "/trainer", label: "Мои тренировки", icon: Calendar, end: true },
+  { to: "/trainer-area/sessions/new", label: "Создать тренировку" },
+];
+
 function ProfileDropdown() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
@@ -102,6 +107,7 @@ function ProfileDropdown() {
 export function TopHeader() {
   const { user, isAuthenticated } = useAuthStore();
   const isAdmin = user?.role === "admin";
+  const isTrainer = user?.role === "trainer";
 
   return (
     <header className="sticky top-0 z-40 bg-bg/80 backdrop-blur-xl border-b border-surface-border">
@@ -153,10 +159,10 @@ export function TopHeader() {
               )}
             </NavLink>
           ))}
-          {isAdmin && (
+          {(isAdmin || isTrainer) && (
             <>
               <div className="w-px h-5 bg-surface-border mx-1 shrink-0" />
-              {ADMIN_NAV.map((item) => (
+              {(isAdmin ? ADMIN_NAV : TRAINER_NAV).map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -172,6 +178,14 @@ export function TopHeader() {
                 >
                   {({ isActive }) => (
                     <>
+                      {item.icon && (
+                        <item.icon
+                          className={cn(
+                            "h-4 w-4",
+                            isActive && "drop-shadow-[0_0_8px_rgba(255,69,0,0.6)]",
+                          )}
+                        />
+                      )}
                       <span>{item.label}</span>
                       {isActive && (
                         <span className="absolute -bottom-px left-3 right-3 h-0.5 bg-primary rounded-full shadow-glow-sm" />
