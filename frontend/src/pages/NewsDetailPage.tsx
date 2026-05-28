@@ -25,7 +25,8 @@ export function NewsDetailPage() {
     mutationFn: () => newsApi.remove(id),
     onSuccess: () => {
       toast.success("Новость удалена");
-      queryClient.invalidateQueries({ queryKey: ["news"] });
+      queryClient.removeQueries({ queryKey: ["news", id] });
+      queryClient.invalidateQueries({ queryKey: ["news"], exact: true });
       navigate("/news");
     },
     onError: (e: Error) => {
