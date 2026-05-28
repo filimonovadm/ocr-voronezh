@@ -7,11 +7,26 @@ import { queryRows, execQuery } from '../db/helpers';
 import { optStr } from '../db/params';
 
 export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/', async (request, reply) => {
+  app.get('/', { preHandler: optionalAuth }, async (request, reply) => {
     const { city, date, discipline, trainer_id, difficulty, type, has_spots, page = 1, limit = 50 } =
       request.query as { city?: string; date?: string; discipline?: string; trainer_id?: string; difficulty?: string; type?: string; has_spots?: string; page?: number; limit?: number };
 
     const driver = await getDriver();
+
+    let resolvedTrainerId = trainer_id;
+    if (trainer_id === 'me') {
+      const caller = request.user as JwtPayload | undefined;
+      if (caller?.id) {
+        const trainerRows = await queryRows(driver,
+          'SELECT id FROM trainers WHERE user_id = $uid LIMIT 1;',
+          { $uid: TypedValues.utf8(caller.id) }
+        );
+        resolvedTrainerId = trainerRows.length > 0 ? String(trainerRows[0].id) : undefined;
+      } else {
+        resolvedTrainerId = undefined;
+      }
+    }
+
     let dayStart: number | undefined;
     let dayEnd: number | undefined;
     if (date) {
@@ -38,7 +53,7 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     let filtered = rows;
     if (city) filtered = filtered.filter((r) => String(r.city) === city);
     if (discipline) filtered = filtered.filter((r) => String(r.discipline) === discipline);
-    if (trainer_id) filtered = filtered.filter((r) => String(r.trainer_id) === trainer_id);
+    if (resolvedTrainerId) filtered = filtered.filter((r) => String(r.trainer_id) === resolvedTrainerId);
     if (difficulty) filtered = filtered.filter((r) => String(r.difficulty) === difficulty);
     if (type) filtered = filtered.filter((r) => String(r.type) === type);
     if (has_spots === 'true') filtered = filtered.filter((r) => Number(r.spots_taken) < Number(r.capacity));
