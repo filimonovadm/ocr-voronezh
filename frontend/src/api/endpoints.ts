@@ -455,6 +455,19 @@ export const newsApi = {
       },
     );
   },
+  async update(id: string, payload: Partial<Pick<NewsItem, 'title' | 'body' | 'type' | 'cityId'>>): Promise<void> {
+    if (USE_MOCK) return;
+    await apiClient.patch(`/news/${id}`, {
+      title: payload.title,
+      body: payload.body,
+      type: payload.type,
+      city: payload.cityId,
+    });
+  },
+  async remove(id: string): Promise<void> {
+    if (USE_MOCK) return;
+    await apiClient.delete(`/news/${id}`);
+  },
   async syncTelegram(): Promise<{ synced: number; total: number; message?: string }> {
     if (USE_MOCK) return { synced: 0, total: 0, message: 'Mock mode' };
     return (await apiClient.post<{ synced: number; total: number; message?: string }>("/news/sync/telegram")).data;

@@ -1,8 +1,8 @@
 import { FastifyInstance } from 'fastify';
 import { v4 as uuidv4 } from 'uuid';
-import { TypedValues } from 'ydb-sdk';
+import { TypedValues, Ydb } from 'ydb-sdk';
 import { getDriver } from '../db/client';
-import { requireAdmin, requireTrainerOrAdmin } from '../middleware/auth';
+import { requireAdmin, requireTrainerOrAdmin, JwtPayload } from '../middleware/auth';
 import { queryRows, execQuery } from '../db/helpers';
 import { optStr } from '../db/params';
 
@@ -73,6 +73,7 @@ export async function newsRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/', { preHandler: requireTrainerOrAdmin }, async (request, reply) => {
+    const user = request.user as JwtPayload;
     const { title, body, image_url, type, city } = request.body as { title: string; body: string; image_url?: string; type: string; city?: string };
     if (!title || !body || !type) return reply.status(400).send({ success: false, error: 'title, body, type required' });
 
@@ -80,8 +81,8 @@ export async function newsRoutes(app: FastifyInstance): Promise<void> {
     const id = uuidv4();
     const now = Date.now();
     await execQuery(driver,
-      `UPSERT INTO news (id, title, body, image_url, type, city, published_at, created_at)
-       VALUES ($id, $title, $body, $image_url, $type, $city, $pub, $now);`,
+      `UPSERT INTO news (id, title, body, image_url, type, city, published_at, created_at, author_id)
+       VALUES ($id, $title, $body, $image_url, $type, $city, $pub, $now, $author_id);`,
       {
         $id: TypedValues.utf8(id),
         $title: TypedValues.utf8(title),
@@ -91,9 +92,61 @@ export async function newsRoutes(app: FastifyInstance): Promise<void> {
         $city: optStr(city),
         $pub: TypedValues.uint64(now),
         $now: TypedValues.uint64(now),
+        $author_id: TypedValues.utf8(user.id),
       }
     );
     return reply.status(201).send({ success: true, data: { id } });
+  });
+
+  app.patch('/:id', { preHandler: requireTrainerOrAdmin }, async (request, reply) => {
+    const user = request.user as JwtPayload;
+    const { id } = request.params as { id: string };
+    const driver = await getDriver();
+
+    const rows = await queryRows(driver, 'SELECT id, author_id FROM news WHERE id = $id LIMIT 1;', { $id: TypedValues.utf8(id) });
+    if (!rows.length) return reply.status(404).send({ success: false, error: 'News not found' });
+
+    const news = rows[0];
+    if (user.role !== 'admin' && String(news.author_id) !== user.id) {
+      return reply.status(403).send({ success: false, error: 'Forbidden' });
+    }
+
+    const { title, body, image_url, type, city } = request.body as { title?: string; body?: string; image_url?: string; type?: string; city?: string };
+
+    const updates: string[] = [];
+    const params: Record<string, Ydb.ITypedValue> = { $id: TypedValues.utf8(id) };
+
+    if (title !== undefined) { updates.push('title = $title'); params.$title = TypedValues.utf8(title); }
+    if (body !== undefined) { updates.push('body = $body'); params.$body = TypedValues.utf8(body); }
+    if (image_url !== undefined) { updates.push('image_url = $image_url'); params.$image_url = optStr(image_url); }
+    if (type !== undefined) { updates.push('type = $type'); params.$type = TypedValues.utf8(type); }
+    if (city !== undefined) { updates.push('city = $city'); params.$city = optStr(city); }
+
+    if (!updates.length) return reply.status(400).send({ success: false, error: 'No fields to update' });
+
+    await execQuery(driver,
+      `UPDATE news SET ${updates.join(', ')} WHERE id = $id;`,
+      params
+    );
+
+    return reply.send({ success: true });
+  });
+
+  app.delete('/:id', { preHandler: requireTrainerOrAdmin }, async (request, reply) => {
+    const user = request.user as JwtPayload;
+    const { id } = request.params as { id: string };
+    const driver = await getDriver();
+
+    const rows = await queryRows(driver, 'SELECT id, author_id FROM news WHERE id = $id LIMIT 1;', { $id: TypedValues.utf8(id) });
+    if (!rows.length) return reply.status(404).send({ success: false, error: 'News not found' });
+
+    const news = rows[0];
+    if (user.role !== 'admin' && String(news.author_id) !== user.id) {
+      return reply.status(403).send({ success: false, error: 'Forbidden' });
+    }
+
+    await execQuery(driver, 'DELETE FROM news WHERE id = $id;', { $id: TypedValues.utf8(id) });
+    return reply.send({ success: true });
   });
 
   app.post('/sync/telegram', { preHandler: requireAdmin }, async (_request, reply) => {

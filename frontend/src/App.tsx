@@ -35,6 +35,9 @@ const AdminTrainersPage = lazy(() =>
 const CreateNewsPage = lazy(() =>
   import("@/pages/admin/CreateNewsPage").then((m) => ({ default: m.CreateNewsPage })),
 );
+const EditNewsPage = lazy(() =>
+  import("@/pages/EditNewsPage").then((m) => ({ default: m.EditNewsPage })),
+);
 const TrainerDashboard = lazy(() =>
   import("@/pages/TrainerDashboard").then((m) => ({ default: m.TrainerDashboard })),
 );
@@ -152,6 +155,14 @@ export function App() {
             element={
               <RequireTrainerOrAdmin>
                 <CreateNewsPage />
+              </RequireTrainerOrAdmin>
+            }
+          />
+          <Route
+            path="news/:id/edit"
+            element={
+              <RequireTrainerOrAdmin>
+                <EditNewsPage />
               </RequireTrainerOrAdmin>
             }
           />

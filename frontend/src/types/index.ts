@@ -132,6 +132,7 @@ export interface NewsItem {
   cityId?: string;
   imageUrl?: string;
   publishedAt: string;
+  authorId?: string;
 }
 
 export interface Review {

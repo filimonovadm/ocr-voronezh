@@ -118,6 +118,7 @@ function normalizeNewsItem(n: Record<string, unknown>): Record<string, unknown> 
     ...n,
     publishedAt,
     cityId: n.city ?? n.cityId ?? undefined,
+    authorId: n.author_id ?? n.authorId ?? undefined,
   };
 }
 
@@ -161,6 +162,8 @@ apiClient.interceptors.response.use(
           response.data = normalizeTrainer(obj);
         } else if ("id" in obj && "email" in obj) {
           response.data = normalizeUser(obj);
+        } else if ("id" in obj && "body" in obj && "published_at" in obj) {
+          response.data = normalizeNewsItem(obj);
         } else {
           const arrayKeys = Object.keys(obj).filter((k) => Array.isArray(obj[k]));
           if (arrayKeys.length === 1) {
