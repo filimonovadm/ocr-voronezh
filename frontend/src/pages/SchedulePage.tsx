@@ -28,6 +28,7 @@ import {
   formatBookingOpensAt,
   formatRub,
   isBookingOpen,
+  isSessionPast,
   ruMonthFull,
 } from "@/lib/utils";
 
@@ -737,7 +738,8 @@ function SessionRow({
   const isBooked = !!session.isUserBooked;
   const isWaitlisted = !!session.isUserWaitlisted;
   const tone = spotsTone(left);
-  const bookingOpen = isBookingOpen(session.startsAt);
+  const isPast = isSessionPast(session.startsAt, session.durationMin);
+  const bookingOpen = isBookingOpen(session.startsAt, session.durationMin);
 
   const handleBookClick: React.MouseEventHandler<HTMLButtonElement> = (e) => {
     e.preventDefault();
@@ -854,7 +856,11 @@ function SessionRow({
             </div>
           </div>
 
-          {isBooked ? (
+          {isPast ? (
+            <span className="inline-flex items-center justify-center px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-[0.12em] bg-surface-hover text-ink-muted border border-surface-border cursor-not-allowed min-w-[128px]">
+              Прошла
+            </span>
+          ) : isBooked ? (
             <span className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-[0.12em] bg-success/15 text-success border border-success/40 min-w-[128px]">
               Вы записаны
             </span>

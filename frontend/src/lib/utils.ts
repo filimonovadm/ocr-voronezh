@@ -141,8 +141,14 @@ export function getBookingOpensAt(startsAt: string): Date {
   return d;
 }
 
-export function isBookingOpen(startsAt: string): boolean {
-  return new Date() >= getBookingOpensAt(startsAt);
+export function isSessionPast(startsAt: string, durationMin: number): boolean {
+  const endsAt = new Date(startsAt);
+  endsAt.setMinutes(endsAt.getMinutes() + durationMin);
+  return new Date() >= endsAt;
+}
+
+export function isBookingOpen(startsAt: string, durationMin: number): boolean {
+  return !isSessionPast(startsAt, durationMin) && new Date() >= getBookingOpensAt(startsAt);
 }
 
 export function formatBookingOpensAt(startsAt: string): string {

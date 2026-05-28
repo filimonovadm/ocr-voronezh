@@ -28,6 +28,7 @@ import {
   formatDateTime,
   formatRub,
   isBookingOpen,
+  isSessionPast,
   spotBadge,
 } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -374,7 +375,11 @@ export function SessionDetailPage() {
         <p className="text-xs text-ink-muted text-center mt-3">Отсканируй для оплаты тренировки</p>
       </div>
 
-      {session.isUserBooked ? (
+      {isSessionPast(session.startsAt, session.durationMin) ? (
+        <button disabled className="btn-muted w-full cursor-not-allowed">
+          Тренировка уже прошла
+        </button>
+      ) : session.isUserBooked ? (
         <div className="space-y-2">
           <button disabled className="btn-muted w-full">
             <Check className="inline-block h-5 w-5 mr-1" />
@@ -397,7 +402,7 @@ export function SessionDetailPage() {
           <Flame className="inline-block h-5 w-5 mr-1" />
           В лист ожидания
         </button>
-      ) : isBookingOpen(session.startsAt) ? (
+      ) : isBookingOpen(session.startsAt, session.durationMin) ? (
         <button
           onClick={() => (isAuthenticated ? bookMut.mutate(undefined) : setGuestModalOpen(true))}
           disabled={bookMut.isPending}

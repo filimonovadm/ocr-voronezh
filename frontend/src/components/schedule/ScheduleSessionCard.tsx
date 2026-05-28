@@ -12,6 +12,7 @@ import {
   formatRub,
   initials,
   isBookingOpen,
+  isSessionPast,
 } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth";
 import { GuestBookingModal } from "@/components/GuestBookingModal";
@@ -59,7 +60,8 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
     onError: () => toast.error("Не удалось записаться"),
   });
 
-  const bookingOpen = isBookingOpen(session.startsAt);
+  const isPast = isSessionPast(session.startsAt, session.durationMin);
+  const bookingOpen = isBookingOpen(session.startsAt, session.durationMin);
 
   const handleAction = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -164,7 +166,11 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
             {formatRub(session.price)}
           </div>
 
-          {booked ? (
+          {isPast ? (
+            <span className="inline-flex items-center px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-[0.1em] bg-surface-hover text-ink-muted border border-surface-border cursor-not-allowed">
+              Прошла
+            </span>
+          ) : booked ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-[0.1em] bg-success/15 text-success border border-success/40">
               <Check className="h-3 w-3" />
               Записан
