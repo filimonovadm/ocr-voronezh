@@ -106,6 +106,21 @@ function normalizeBooking(b: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
+function normalizeNewsItem(n: Record<string, unknown>): Record<string, unknown> {
+  const raw = n.published_at ?? n.publishedAt;
+  const publishedAt =
+    typeof raw === "number"
+      ? new Date(raw).toISOString()
+      : typeof raw === "string"
+        ? raw
+        : new Date().toISOString();
+  return {
+    ...n,
+    publishedAt,
+    cityId: n.city ?? n.cityId ?? undefined,
+  };
+}
+
 function normalizeTrainer(t: Record<string, unknown>): Record<string, unknown> {
   const name = (t.name as string | undefined) ?? "";
   const parts = name.trim().split(/\s+/);
@@ -154,6 +169,7 @@ apiClient.interceptors.response.use(
             if (key === "sessions") response.data = arr.map(normalizeSession);
             else if (key === "trainers") response.data = arr.map(normalizeTrainer);
             else if (key === "bookings") response.data = arr.map(normalizeBooking);
+            else if (key === "news") response.data = arr.map(normalizeNewsItem);
             else response.data = arr;
           } else {
             response.data = obj;
