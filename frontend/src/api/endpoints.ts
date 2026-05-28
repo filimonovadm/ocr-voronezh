@@ -508,8 +508,8 @@ export const adminApi = {
   async listTrainers(): Promise<(Trainer & { email?: string })[]> {
     return withFallback(
       async () => {
-        const res = (await apiClient.get<{ trainers: (Trainer & { email?: string })[] }>("/admin/trainers")).data;
-        return res.trainers ?? [];
+        const res = (await apiClient.get<(Trainer & { email?: string })[]>("/admin/trainers")).data;
+        return Array.isArray(res) ? res : [];
       },
       async () => MOCK_TRAINERS.map((t) => ({ ...t, email: `${t.firstName.toLowerCase()}@heroleague.ru` })),
     );
