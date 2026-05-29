@@ -118,6 +118,17 @@ export function LoginPage() {
             Войти через Google
           </a>
 
+          <a
+            href={`${import.meta.env.VITE_API_URL?.replace('/api', '') || ''}/api/auth/yandex`}
+            className="flex items-center justify-center gap-3 w-full h-12 rounded-2xl border border-surface-border bg-surface-raised hover:bg-surface-hover transition font-semibold text-sm text-ink"
+          >
+            <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24">
+              <rect width="24" height="24" rx="4" fill="#FC3F1D"/>
+              <path fill="#FFFFFF" d="M15 4H10.5C7.5 4 5.5 6 5.5 8.5C5.5 10.5 6.5 12 8.5 12.5L5 20H8L11 13H13V20H15V4Z"/>
+            </svg>
+            Войти с Яндекс ID
+          </a>
+
           <div className="text-center pt-1">
             <Link to="/register" className="text-sm text-ink-dim hover:text-ink">
               Ещё нет аккаунта? <span className="text-primary font-semibold">Зарегистрироваться</span>

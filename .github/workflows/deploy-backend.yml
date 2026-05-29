@@ -102,7 +102,9 @@ jobs:
             --environment SA_KEY_B64=${{ secrets.SA_KEY_B64 }} \
             --environment NODE_ENV=production \
             --environment GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
-            --environment GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
+            --environment GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }} \
+            --environment YANDEX_CLIENT_ID=${{ secrets.YANDEX_CLIENT_ID }} \
+            --environment YANDEX_CLIENT_SECRET=${{ secrets.YANDEX_CLIENT_SECRET }}
 
           rm -f /tmp/sa-key.json
 
