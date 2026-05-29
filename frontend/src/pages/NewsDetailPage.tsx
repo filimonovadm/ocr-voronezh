@@ -6,6 +6,7 @@ import { newsApi } from "@/api/endpoints";
 import { formatDate } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Markdown } from "@/components/ui/Markdown";
 import { useAuthStore, useIsAdmin } from "@/store/auth";
 
 export function NewsDetailPage() {
@@ -115,7 +116,7 @@ export function NewsDetailPage() {
       </div>
 
       <div className="card-surface p-5 animate-fade-up" style={{ animationDelay: "60ms" }}>
-        <p className="text-sm text-ink-dim leading-relaxed whitespace-pre-line">{item.body}</p>
+        <Markdown content={item.body} />
       </div>
     </div>
   );

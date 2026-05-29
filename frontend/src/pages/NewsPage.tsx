@@ -6,7 +6,7 @@ import { newsApi } from "@/api/endpoints";
 import { useCityStore } from "@/store/city";
 import { useIsTrainerOrAdmin } from "@/store/auth";
 import type { NewsItem, NewsType } from "@/types";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, stripMarkdown } from "@/lib/utils";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
 
@@ -140,7 +140,7 @@ function NewsCard({ item, delay }: { item: NewsItem; delay: number }) {
           <h3 className="font-bold text-ink leading-tight mb-1 group-hover:text-primary transition line-clamp-2">
             {item.title}
           </h3>
-          <p className="text-xs text-ink-dim line-clamp-2 leading-relaxed">{item.body}</p>
+          <p className="text-xs text-ink-dim line-clamp-2 leading-relaxed">{stripMarkdown(item.body)}</p>
         </div>
       </div>
     </Link>
