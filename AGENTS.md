@@ -14,6 +14,9 @@ GitHub: https://github.com/filimonovadm/heroleaguetraining (приватный)
 - **БД**: YDB Serverless (pay-per-request)
 - **Auth**: JWT в X-Auth-Token header + Google OAuth
 - **CI/CD**: GitHub Actions → **автодеплой при push в main** (фронт и бэк деплоятся автоматически, вручную ничего делать не нужно)
+  - `deploy-backend.yml` — триггер: `backend/**` или сам workflow-файл
+  - `deploy-frontend.yml` — триггер: `frontend/**` или сам workflow-файл
+  - Оба пайплайна: typecheck → build → deploy → smoke-test → rollback при падении
 
 ## URLs
 
@@ -31,7 +34,7 @@ GitHub: https://github.com/filimonovadm/heroleaguetraining (приватный)
 | Service Account | aje82kgj15pf53knvr7m (heroleague-sa) |
 | Container ID | bbaoa8u0si8nb2b4ii0i (heroleague-backend) |
 | Container Registry | crpdhn2sdv42n950jo8l (heroleague-registry) |
-| Docker image | cr.yandex/crpdhn2sdv42n950jo8l/heroleague-backend:amd64 |
+| Docker image | cr.yandex/crpdhn2sdv42n950jo8l/heroleague-backend:latest (CI тегирует по `<sha>` + `latest`) |
 | Object Storage bucket | heroleaguetraining |
 | YDB endpoint | grpcs://ydb.serverless.yandexcloud.net:2135 |
 | YDB database | /ru-central1/b1g0og5epa4gl51a0d7f/etnoea69uj9t96r28gsg |
@@ -76,7 +79,7 @@ heroleaguetraining/
 │       ├── store/              # auth.ts (Zustand) — useIsAdmin, useIsTrainer, useIsTrainerOrAdmin
 │       └── types/index.ts      # Role = 'admin' | 'trainer' | 'athlete'
 ├── terraform/                  # YC infrastructure as code
-├── .github/workflows/deploy.yml # CI/CD
+├── .github/workflows/          # CI/CD (deploy-backend.yml, deploy-frontend.yml)
 ├── SPEC.md                     # Техническая спецификация
 └── AGENTS.md                   # Этот файл
 ```
@@ -130,9 +133,9 @@ yc serverless container revision deploy \
   --container-id bbaoa8u0si8nb2b4ii0i \
   --image cr.yandex/crpdhn2sdv42n950jo8l/heroleague-backend:amd64 \
   --service-account-id aje82kgj15pf53knvr7m \
-  --execution-timeout 30s --memory 512MB --cores 1 \
+  --execution-timeout 30s --memory 512MB --cores 1 --concurrency 16 \
   --environment JWT_SECRET=...,YDB_ENDPOINT=...,YDB_DATABASE=...,SA_KEY_B64=...,NODE_ENV=production,\
-GOOGLE_CLIENT_ID=...,GOOGLE_CLIENT_SECRET=...,FRONTEND_URL=https://heroleaguetraining.website.yandexcloud.net
+GOOGLE_CLIENT_ID=...,GOOGLE_CLIENT_SECRET=...,YANDEX_CLIENT_ID=...,YANDEX_CLIENT_SECRET=...
 ```
 
 ### Frontend
@@ -145,14 +148,16 @@ VITE_USE_MOCK=false npm run build
 aws s3 sync dist/ s3://heroleaguetraining/ \
   --endpoint-url https://storage.yandexcloud.net \
   --acl public-read \
+  --delete \
   --exclude "index.html" \
-  --cache-control "public, max-age=31536000, immutable"
+  --cache-control "public,max-age=31536000,immutable"
 
 # Upload index.html (no cache)
 aws s3 cp dist/index.html s3://heroleaguetraining/index.html \
   --endpoint-url https://storage.yandexcloud.net \
   --acl public-read \
-  --cache-control "no-cache, no-store, must-revalidate"
+  --cache-control "no-cache,no-store,must-revalidate" \
+  --content-type "text/html"
 ```
 
 ### DB Migration + Seed

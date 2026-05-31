@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hero League Training — Module Map</title>
+  <script src="https://unpkg.com/vis-network@10.1.0/standalone/umd/vis-network.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #111827;
+      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      padding: 14px 24px;
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    header h1 {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: #f1f5f9;
+    }
+
+    header span {
+      font-size: 12px;
+      color: #64748b;
+      letter-spacing: 0.02em;
+    }
+
+    .legend {
+      display: flex;
+      gap: 20px;
+      padding: 10px 24px;
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .legend-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      border: 2px solid;
+    }
+
+    #network {
+      flex: 1;
+      min-height: 0;
+      background: #111827;
+      position: relative;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    .controls {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .controls button {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #94a3b8;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: all 0.15s;
+    }
+
+    .controls button:hover {
+      background: #334155;
+      color: #f1f5f9;
+    }
+
+    .tooltip-panel {
+      position: fixed;
+      top: 80px;
+      left: 20px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 14px 16px;
+      font-size: 12px;
+      color: #94a3b8;
+      max-width: 260px;
+      display: none;
+      z-index: 100;
+      line-height: 1.6;
+    }
+
+    .tooltip-panel.visible { display: block; }
+    .tooltip-panel strong { color: #f1f5f9; font-size: 13px; display: block; margin-bottom: 4px; }
+    .tooltip-panel .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      margin-bottom: 6px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ Hero League Training — Module Map</h1>
+  <span>React + Fastify + YDB · Yandex Cloud</span>
+</header>
+
+<div class="legend">
+  <div class="legend-item">
+    <div class="legend-dot" style="background:#1e3a5f;border-color:#38bdf8;"></div>
+    Точка входа
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background:#1a2e1a;border-color:#4ade80;"></div>
+    Backend Routes
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background:#2d1a1a;border-color:#f87171;"></div>
+    Middleware / Auth
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background:#1e1a2e;border-color:#a78bfa;"></div>
+    DB / Инфраструктура
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background:#1a2832;border-color:#22d3ee;"></div>
+    Frontend Pages
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background:#2a2310;border-color:#fbbf24;"></div>
+    Frontend Components
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background:#1a2820;border-color:#34d399;"></div>
+    API / Store / Utils
+  </div>
+  <div class="legend-item">
+    <div class="legend-dot" style="background:#2a1a2a;border-color:#e879f9;"></div>
+    CI/CD / Deploy
+  </div>
+</div>
+
+<div id="network"></div>
+
+<div class="tooltip-panel" id="tooltip">
+  <strong id="tt-title">—</strong>
+  <span class="badge" id="tt-badge"></span>
+  <div id="tt-desc"></div>
+</div>
+
+<div class="controls">
+  <button onclick="network.fit()">⊞ Fit</button>
+  <button onclick="network.setOptions({physics:{enabled:!physicsOn}});physicsOn=!physicsOn;this.textContent=physicsOn?'⏸ Physics':'▶ Physics'">⏸ Physics</button>
+  <button onclick="document.getElementById('tooltip').classList.remove('visible')">✕ Info</button>
+</div>
+
+<script>
+let physicsOn = true;
+
+// ─────────────────────────────────────────────
+// NODES
+// ─────────────────────────────────────────────
+const nodes = new vis.DataSet([
+
+  // ── ENTRY POINTS ──
+  { id: 'be_index',    label: 'index.ts\nFastify app entry',         group: 'entry',    info: 'Точка входа бэкенда. Регистрирует плагины, CORS, все роуты, запускает сервер на порту 3000.' },
+  { id: 'fe_main',     label: 'main.tsx\nReact entry point',         group: 'entry',    info: 'Точка входа фронтенда. Рендерит App в #root, оборачивает в HashRouter.' },
+  { id: 'fe_app',      label: 'App.tsx\nRouting & layout',           group: 'entry',    info: 'Корневой компонент. Определяет все маршруты React Router, обёртывает MobileShell.' },
+
+  // ── BACKEND ROUTES ──
+  { id: 'r_auth',      label: 'routes/auth.ts\nLogin / Register / Me',    group: 'route', info: 'POST /login, POST /register, GET /me. JWT-аутентификация через X-Auth-Token.' },
+  { id: 'r_oauth',     label: 'routes/oauth.ts\nGoogle OAuth',             group: 'route', info: 'GET /auth/google → редирект Google. Callback обменивает code на токен.' },
+  { id: 'r_schedule',  label: 'routes/schedule.ts\nТренировки / сессии',   group: 'route', info: 'GET/POST/PATCH/DELETE /schedule. Фильтрация по городу, дате, дисциплине.' },
+  { id: 'r_bookings',  label: 'routes/bookings.ts\nБронирование',          group: 'route', info: 'POST /bookings, GET /my, DELETE /:id. Поддержка семейных членов.' },
+  { id: 'r_trainers',  label: 'routes/trainers.ts\nТренеры + отзывы',      group: 'route', info: 'GET /trainers, /:id, /:id/reviews, /:id/sessions.' },
+  { id: 'r_news',      label: 'routes/news.ts\nНовости',                   group: 'route', info: 'GET /news (фильтр по городу/типу), POST, PATCH, DELETE.' },
+  { id: 'r_subs',      label: 'routes/subscriptions.ts\nАбонементы',       group: 'route', info: 'GET /subscriptions/my — текущий абонемент пользователя.' },
+  { id: 'r_family',    label: 'routes/family.ts\nСемейные члены',          group: 'route', info: 'GET /family, POST /family — управление членами семьи.' },
+  { id: 'r_admin',     label: 'routes/admin.ts\nAdmin API',                group: 'route', info: 'GET /admin/users, PATCH /admin/users/:id/role. Только для admin.' },
+  { id: 'r_cities',    label: 'routes/cities.ts\nГорода',                  group: 'route', info: 'GET /cities — список доступных городов.' },
+  { id: 'r_payments',  label: 'routes/payments.ts\nПлатежи',               group: 'route', info: 'Интеграция с платёжной системой для покупки абонементов.' },
+  { id: 'r_qr',        label: 'routes/qr.ts\nQR членской карты',           group: 'route', info: 'GET /qr — генерация QR-кода членской карты пользователя.' },
+  { id: 'r_venues',    label: 'routes/venues.ts\nЗалы / места',            group: 'route', info: 'GET /venues — список залов и спортивных объектов.' },
+
+  // ── MIDDLEWARE ──
+  { id: 'm_auth',      label: 'middleware/auth.ts\nJWT Guard',             group: 'middleware', info: 'requireAuth, requireAdmin, requireTrainer, requireTrainerOrAdmin. Читает X-Auth-Token.' },
+
+  // ── DB ──
+  { id: 'db_client',   label: 'db/client.ts\nYDB Driver',                  group: 'db', info: 'Подключение к YDB Serverless через SA-key. Экспортирует driver и session pool.' },
+  { id: 'db_helpers',  label: 'db/helpers.ts\nQuery helpers',              group: 'db', info: 'normalizeRows(), TypedData.createNativeObjects() — декодирование строк YDB.' },
+  { id: 'db_params',   label: 'db/params.ts\nQuery params',                group: 'db', info: 'Хелперы для типизированных параметров YDB запросов (Uint64, Utf8, etc.).' },
+  { id: 'db_migrate',  label: 'db/migrate.ts\nDB Migrations',              group: 'db', info: 'Создаёт таблицы YDB при первом деплое. Запускается вручную.' },
+  { id: 'be_seed',     label: 'seed.ts\nTest data seed',                   group: 'db', info: 'Наполняет БД тестовыми данными: admin, trainer, athletes, сессии.' },
+
+  // ── FRONTEND PAGES ──
+  { id: 'p_schedule',  label: 'SchedulePage\nРасписание тренировок',       group: 'page', info: 'Главная страница. Фильтры по городу/дисциплине/дате. Карточки сессий.' },
+  { id: 'p_session',   label: 'SessionDetailPage\nДетали тренировки',      group: 'page', info: 'Подробности тренировки, кнопка бронирования, тренер.' },
+  { id: 'p_bookings',  label: 'MyBookingsPage\nМои бронирования',          group: 'page', info: 'Список активных и прошедших бронирований пользователя.' },
+  { id: 'p_trainers',  label: 'TrainersPage\nТренеры',                     group: 'page', info: 'Список тренеров с фильтром по городу и специализации.' },
+  { id: 'p_trainer_p', label: 'TrainerProfilePage\nПрофиль тренера',       group: 'page', info: 'Биография, отзывы, расписание тренера.' },
+  { id: 'p_news',      label: 'NewsPage\nНовости',                         group: 'page', info: 'Лента новостей/акций с фильтрацией.' },
+  { id: 'p_news_d',    label: 'NewsDetailPage\nДетали новости',            group: 'page', info: 'Полный текст новости с изображением.' },
+  { id: 'p_profile',   label: 'ProfilePage\nПрофиль / QR-карта',           group: 'page', info: 'Личный кабинет, QR-код членской карты, абонемент.' },
+  { id: 'p_login',     label: 'LoginPage\nВход',                           group: 'page', info: 'Форма входа. Email+пароль или Google OAuth.' },
+  { id: 'p_register',  label: 'RegisterPage\nРегистрация',                 group: 'page', info: 'Форма регистрации нового пользователя.' },
+  { id: 'p_notif',     label: 'NotificationsPage\nУведомления',            group: 'page', info: 'Список уведомлений пользователя.' },
+  { id: 'p_t_dash',    label: 'TrainerDashboard\nКабинет тренера',         group: 'page', info: 'Дашборд тренера: мои тренировки, участники.' },
+  { id: 'p_t_create',  label: 'trainer/CreateSessionPage\nНовая тренировка', group: 'page', info: 'Форма создания тренировки тренером.' },
+  { id: 'p_t_partic',  label: 'TrainerParticipantsPage\nУчастники',        group: 'page', info: 'Список участников конкретной тренировки (trainer/admin).' },
+  { id: 'p_adm_dash',  label: 'AdminDashboard\nАдмин-панель',              group: 'page', info: 'Управление пользователями, ролями, контентом.' },
+  { id: 'p_adm_tr',    label: 'AdminTrainersPage\nТренеры (admin)',        group: 'page', info: 'Создание и редактирование профилей тренеров.' },
+  { id: 'p_adm_news',  label: 'CreateNewsPage\nСоздать новость',           group: 'page', info: 'Форма создания новости (admin).' },
+  { id: 'p_adm_sess',  label: 'admin/CreateSessionPage\nСессия (admin)',   group: 'page', info: 'Создание тренировки от имени любого тренера (admin).' },
+
+  // ── FRONTEND COMPONENTS ──
+  { id: 'c_layout',    label: 'layout/\nMobileShell + Nav',               group: 'component', info: 'MobileShell (обёртка), TopHeader, BottomNav — основной shell приложения.' },
+  { id: 'c_rolegate',  label: 'RoleGate.tsx\nRole-based rendering',       group: 'component', info: 'Условный рендер на основе роли: admin / trainer / athlete.' },
+  { id: 'c_schedule',  label: 'components/schedule/\nКарточки сессий',    group: 'component', info: 'SessionCard, FilterBar и другие компоненты расписания.' },
+  { id: 'c_booking',   label: 'components/booking/\nБронирование',        group: 'component', info: 'BookingModal, GuestBookingModal.' },
+  { id: 'c_trainer',   label: 'components/trainer/\nБлоки тренера',       group: 'component', info: 'TrainerCard, ReviewCard и т.д.' },
+  { id: 'c_news',      label: 'components/news/\nКарточки новостей',      group: 'component', info: 'NewsCard, NewsFilters.' },
+  { id: 'c_profile',   label: 'components/profile/\nПрофиль',             group: 'component', info: 'SubscriptionCard, FamilyMemberCard, QRCodeDisplay.' },
+  { id: 'c_admin',     label: 'components/admin/\nAdmin UI',              group: 'component', info: 'UserTable, RoleSelector и прочие admin-компоненты.' },
+  { id: 'c_ui',        label: 'components/ui/\nUI kit',                   group: 'component', info: 'Button, Input, Modal, Spinner, Badge — базовые переиспользуемые компоненты.' },
+
+  // ── API / STORE / UTILS ──
+  { id: 'api_client',  label: 'api/client.ts\nAxios + X-Auth-Token',      group: 'api', info: 'Axios instance. Интерцептор добавляет X-Auth-Token из Zustand store.' },
+  { id: 'api_ep',      label: 'api/endpoints.ts\nAPI functions',          group: 'api', info: 'Все API-функции: getSchedule, createBooking, getTrainers и т.д.' },
+  { id: 'api_mock',    label: 'api/mockData.ts\nMock data',               group: 'api', info: 'Моковые данные для разработки без бэкенда (VITE_USE_MOCK=true).' },
+  { id: 's_auth',      label: 'store/auth.ts\nZustand auth store',        group: 'api', info: 'useAuthStore — token, user, login(), logout(). useIsAdmin, useIsTrainer.' },
+  { id: 's_city',      label: 'store/city.ts\nZustand city store',        group: 'api', info: 'useCityStore — выбранный город. Персистируется в localStorage.' },
+  { id: 'lib_utils',   label: 'lib/utils.ts\nUtilities',                  group: 'api', info: 'cn() (clsx/tailwind-merge), parseJsonArray(), formatDate и прочие хелперы.' },
+  { id: 'fe_types',    label: 'types/index.ts\nShared types',             group: 'api', info: 'Role, User, Session, Booking, Trainer, News — общие TypeScript типы.' },
+
+  // ── CI/CD ──
+  { id: 'cicd',        label: '.github/workflows\nCI/CD deploy.yml',      group: 'cicd', info: 'Auto-deploy при push в main: сборка Docker (linux/amd64), push в YC Registry, деплой контейнера, сборка и upload фронтенда в Object Storage.' },
+  { id: 'yc_backend',  label: 'YC Serverless Container\nheroleague-backend', group: 'cicd', info: 'Fastify API в Yandex Cloud. bbaoa8u0si8nb2b4ii0i. 512MB, 1 vCPU.' },
+  { id: 'yc_frontend', label: 'YC Object Storage\nheroleaguetraining',    group: 'cicd', info: 'Статика React SPA. CDN через Yandex Cloud. index.html без кэша, assets immutable.' },
+  { id: 'yc_ydb',      label: 'YDB Serverless\nDatabase',                 group: 'cicd', info: 'YDB в режиме serverless. Таблицы: users, sessions, bookings, trainers, news, subscriptions, family.' },
+]);
+
+// ─────────────────────────────────────────────
+// EDGES
+// ─────────────────────────────────────────────
+const edges = new vis.DataSet([
+  // Entry wiring
+  { from: 'be_index', to: 'm_auth',     label: 'registers' },
+  { from: 'be_index', to: 'r_auth',     label: 'route' },
+  { from: 'be_index', to: 'r_oauth',    label: 'route' },
+  { from: 'be_index', to: 'r_schedule', label: 'route' },
+  { from: 'be_index', to: 'r_bookings', label: 'route' },
+  { from: 'be_index', to: 'r_trainers', label: 'route' },
+  { from: 'be_index', to: 'r_news',     label: 'route' },
+  { from: 'be_index', to: 'r_subs',     label: 'route' },
+  { from: 'be_index', to: 'r_family',   label: 'route' },
+  { from: 'be_index', to: 'r_admin',    label: 'route' },
+  { from: 'be_index', to: 'r_cities',   label: 'route' },
+  { from: 'be_index', to: 'r_payments', label: 'route' },
+  { from: 'be_index', to: 'r_qr',       label: 'route' },
+  { from: 'be_index', to: 'r_venues',   label: 'route' },
+  { from: 'be_index', to: 'db_client',  label: 'init DB' },
+
+  // Middleware → Routes (guarded)
+  { from: 'm_auth', to: 'r_schedule',  label: 'guard', dashes: true },
+  { from: 'm_auth', to: 'r_bookings',  label: 'guard', dashes: true },
+  { from: 'm_auth', to: 'r_admin',     label: 'guard admin', dashes: true },
+  { from: 'm_auth', to: 'r_trainers',  label: 'guard trainer', dashes: true },
+  { from: 'm_auth', to: 'r_family',    label: 'guard', dashes: true },
+  { from: 'm_auth', to: 'r_qr',        label: 'guard', dashes: true },
+
+  // Routes → DB
+  { from: 'r_auth',     to: 'db_client',  label: 'query' },
+  { from: 'r_schedule', to: 'db_client',  label: 'query' },
+  { from: 'r_bookings', to: 'db_client',  label: 'query' },
+  { from: 'r_trainers', to: 'db_client',  label: 'query' },
+  { from: 'r_news',     to: 'db_client',  label: 'query' },
+  { from: 'r_admin',    to: 'db_client',  label: 'query' },
+  { from: 'r_family',   to: 'db_client',  label: 'query' },
+  { from: 'r_subs',     to: 'db_client',  label: 'query' },
+  { from: 'r_qr',       to: 'db_client',  label: 'query' },
+  { from: 'r_cities',   to: 'db_client',  label: 'query' },
+  { from: 'r_payments', to: 'db_client',  label: 'query' },
+  { from: 'r_venues',   to: 'db_client',  label: 'query' },
+
+  { from: 'db_client',  to: 'db_helpers', label: 'uses' },
+  { from: 'db_client',  to: 'db_params',  label: 'uses' },
+  { from: 'db_migrate', to: 'db_client',  label: 'runs' },
+  { from: 'be_seed',    to: 'db_client',  label: 'seeds' },
+  { from: 'db_client',  to: 'yc_ydb',     label: 'grpcs' },
+
+  // Frontend entry
+  { from: 'fe_main',   to: 'fe_app',     label: 'renders' },
+  { from: 'fe_app',    to: 'c_layout',   label: 'wraps' },
+  { from: 'fe_app',    to: 'p_schedule', label: 'route /' },
+  { from: 'fe_app',    to: 'p_session',  label: 'route' },
+  { from: 'fe_app',    to: 'p_bookings', label: 'route' },
+  { from: 'fe_app',    to: 'p_trainers', label: 'route' },
+  { from: 'fe_app',    to: 'p_trainer_p',label: 'route' },
+  { from: 'fe_app',    to: 'p_news',     label: 'route' },
+  { from: 'fe_app',    to: 'p_news_d',   label: 'route' },
+  { from: 'fe_app',    to: 'p_profile',  label: 'route' },
+  { from: 'fe_app',    to: 'p_login',    label: 'route' },
+  { from: 'fe_app',    to: 'p_register', label: 'route' },
+  { from: 'fe_app',    to: 'p_t_dash',   label: 'route' },
+  { from: 'fe_app',    to: 'p_adm_dash', label: 'route' },
+
+  // Pages → Components
+  { from: 'p_schedule', to: 'c_schedule', label: 'uses' },
+  { from: 'p_session',  to: 'c_booking',  label: 'uses' },
+  { from: 'p_trainers', to: 'c_trainer',  label: 'uses' },
+  { from: 'p_news',     to: 'c_news',     label: 'uses' },
+  { from: 'p_profile',  to: 'c_profile',  label: 'uses' },
+  { from: 'p_adm_dash', to: 'c_admin',    label: 'uses' },
+  { from: 'p_t_dash',   to: 'c_schedule', label: 'uses' },
+
+  // RoleGate
+  { from: 'fe_app',     to: 'c_rolegate', label: 'guards routes' },
+  { from: 'c_rolegate', to: 's_auth',     label: 'reads role' },
+
+  // Pages → API
+  { from: 'p_schedule',  to: 'api_ep',    label: 'fetch' },
+  { from: 'p_session',   to: 'api_ep',    label: 'fetch' },
+  { from: 'p_bookings',  to: 'api_ep',    label: 'fetch' },
+  { from: 'p_trainers',  to: 'api_ep',    label: 'fetch' },
+  { from: 'p_profile',   to: 'api_ep',    label: 'fetch' },
+  { from: 'p_news',      to: 'api_ep',    label: 'fetch' },
+  { from: 'p_t_dash',    to: 'api_ep',    label: 'fetch' },
+  { from: 'p_adm_dash',  to: 'api_ep',    label: 'fetch' },
+  { from: 'p_login',     to: 'api_ep',    label: 'login' },
+  { from: 'p_register',  to: 'api_ep',    label: 'register' },
+
+  // API layer
+  { from: 'api_ep',     to: 'api_client', label: 'http' },
+  { from: 'api_ep',     to: 'api_mock',   label: 'mock fallback', dashes: true },
+  { from: 'api_client', to: 's_auth',     label: 'gets token' },
+  { from: 'api_ep',     to: 'fe_types',   label: 'types' },
+  { from: 'api_ep',     to: 'lib_utils',  label: 'parseJsonArray' },
+
+  // Store
+  { from: 'p_login',    to: 's_auth',     label: 'login()' },
+  { from: 'p_schedule', to: 's_city',     label: 'city filter' },
+  { from: 'c_layout',   to: 's_city',     label: 'city picker' },
+
+  // Frontend → Backend (network)
+  { from: 'api_client', to: 'be_index',   label: 'HTTPS REST', color: { color: '#f59e0b' }, width: 2 },
+
+  // CI/CD
+  { from: 'cicd',       to: 'yc_backend',  label: 'docker push + deploy' },
+  { from: 'cicd',       to: 'yc_frontend', label: 's3 sync' },
+  { from: 'yc_frontend',to: 'fe_main',     label: 'serves SPA' },
+  { from: 'be_index',   to: 'yc_backend',  label: 'runs in', dashes: true },
+]);
+
+// ─────────────────────────────────────────────
+// GROUPS → visual styles
+// ─────────────────────────────────────────────
+const groupStyles = {
+  entry: {
+    color: { background: '#1e3a5f', border: '#38bdf8', highlight: { background: '#2563eb', border: '#7dd3fc' } },
+    font:  { color: '#e0f2fe', size: 12, bold: true },
+    shape: 'box', borderWidth: 2,
+  },
+  route: {
+    color: { background: '#1a2e1a', border: '#4ade80', highlight: { background: '#166534', border: '#86efac' } },
+    font:  { color: '#dcfce7', size: 11 },
+    shape: 'box', borderWidth: 1.5,
+  },
+  middleware: {
+    color: { background: '#2d1a1a', border: '#f87171', highlight: { background: '#7f1d1d', border: '#fca5a5' } },
+    font:  { color: '#fee2e2', size: 12, bold: true },
+    shape: 'diamond', borderWidth: 2,
+  },
+  db: {
+    color: { background: '#1e1a2e', border: '#a78bfa', highlight: { background: '#4c1d95', border: '#c4b5fd' } },
+    font:  { color: '#ede9fe', size: 11 },
+    shape: 'cylinder', borderWidth: 2,
+  },
+  page: {
+    color: { background: '#1a2832', border: '#22d3ee', highlight: { background: '#164e63', border: '#67e8f9' } },
+    font:  { color: '#cffafe', size: 11 },
+    shape: 'box', borderWidth: 1.5,
+  },
+  component: {
+    color: { background: '#2a2310', border: '#fbbf24', highlight: { background: '#78350f', border: '#fde68a' } },
+    font:  { color: '#fef3c7', size: 11 },
+    shape: 'ellipse', borderWidth: 1.5,
+  },
+  api: {
+    color: { background: '#1a2820', border: '#34d399', highlight: { background: '#064e3b', border: '#6ee7b7' } },
+    font:  { color: '#d1fae5', size: 11 },
+    shape: 'box', borderWidth: 1.5,
+  },
+  cicd: {
+    color: { background: '#2a1a2a', border: '#e879f9', highlight: { background: '#701a75', border: '#f0abfc' } },
+    font:  { color: '#fae8ff', size: 11 },
+    shape: 'box', borderWidth: 2,
+  },
+};
+
+// Apply group styles to nodes
+nodes.forEach(n => {
+  const g = groupStyles[n.group];
+  if (g) Object.assign(n, g);
+  nodes.update(n);
+});
+
+// ─────────────────────────────────────────────
+// EDGE defaults
+// ─────────────────────────────────────────────
+const edgeDefaults = {
+  font:   { color: '#475569', size: 10, align: 'middle', strokeWidth: 0 },
+  color:  { color: '#334155', highlight: '#64748b', opacity: 0.85 },
+  arrows: { to: { enabled: true, scaleFactor: 0.6 } },
+  smooth: { type: 'cubicBezier', forceDirection: 'none', roundness: 0.3 },
+  width:  1,
+};
+
+// ─────────────────────────────────────────────
+// NETWORK
+// ─────────────────────────────────────────────
+const container = document.getElementById('network');
+const data = { nodes, edges };
+
+const options = {
+  nodes: {
+    margin: { top: 8, bottom: 8, left: 10, right: 10 },
+    widthConstraint: { minimum: 140, maximum: 190 },
+    shadow: { enabled: true, color: 'rgba(0,0,0,0.5)', size: 8, x: 2, y: 2 },
+  },
+  edges: edgeDefaults,
+  physics: {
+    enabled: true,
+    solver: 'forceAtlas2Based',
+    forceAtlas2Based: {
+      gravitationalConstant: -55,
+      centralGravity: 0.006,
+      springLength: 160,
+      springConstant: 0.07,
+      damping: 0.45,
+      avoidOverlap: 0.5,
+    },
+    stabilization: { iterations: 220, updateInterval: 25 },
+  },
+  interaction: {
+    hover: true,
+    tooltipDelay: 120,
+    zoomView: true,
+    dragView: true,
+    selectConnectedEdges: true,
+    navigationButtons: false,
+    keyboard: { enabled: true, speed: { x: 8, y: 8, zoom: 0.02 } },
+  },
+  layout: { randomSeed: 42 },
+};
+
+// Ensure container has explicit pixel height before init
+function setNetworkHeight() {
+  const headerH = document.querySelector('header').offsetHeight;
+  const legendH = document.querySelector('.legend').offsetHeight;
+  const h = window.innerHeight - headerH - legendH;
+  container.style.height = Math.max(h, 400) + 'px';
+}
+setNetworkHeight();
+window.addEventListener('resize', () => { setNetworkHeight(); try { network.redraw(); network.fit(); } catch(e){} });
+
+const network = new vis.Network(container, data, options);
+network.redraw();
+
+// ─────────────────────────────────────────────
+// TOOLTIP on click
+// ─────────────────────────────────────────────
+const groupLabel = {
+  entry:      { label: 'Точка входа',      bg: '#1e3350', color: '#7dd3fc' },
+  route:      { label: 'Backend Route',    bg: '#14291a', color: '#86efac' },
+  middleware: { label: 'Middleware',        bg: '#2d1a1a', color: '#fca5a5' },
+  db:         { label: 'DB / Infra',        bg: '#1e1a2e', color: '#c4b5fd' },
+  page:       { label: 'Frontend Page',    bg: '#0f2537', color: '#67e8f9' },
+  component:  { label: 'Component',        bg: '#271f0a', color: '#fde68a' },
+  api:        { label: 'API / Store',      bg: '#0b2018', color: '#6ee7b7' },
+  cicd:       { label: 'CI/CD / Cloud',    bg: '#27102a', color: '#f0abfc' },
+};
+
+network.on('click', function(params) {
+  if (params.nodes.length > 0) {
+    const id = params.nodes[0];
+    const node = nodes.get(id);
+    const panel = document.getElementById('tooltip');
+    const g = groupLabel[node.group] || { label: node.group, bg: '#1e293b', color: '#94a3b8' };
+
+    document.getElementById('tt-title').textContent = node.label.replace(/\n/g, ' — ');
+    const badge = document.getElementById('tt-badge');
+    badge.textContent = g.label;
+    badge.style.background = g.bg;
+    badge.style.color = g.color;
+    badge.style.border = `1px solid ${g.color}33`;
+    document.getElementById('tt-desc').textContent = node.info || '';
+    panel.classList.add('visible');
+  } else {
+    document.getElementById('tooltip').classList.remove('visible');
+  }
+});
+
+network.on('hoverNode', function() {
+  container.style.cursor = 'pointer';
+});
+network.on('blurNode', function() {
+  container.style.cursor = 'default';
+});
+
+network.on('stabilizationIterationsDone', function() {
+  network.setOptions({ physics: { stabilization: false } });
+  network.fit({ animation: { duration: 600, easingFunction: 'easeInOutQuad' } });
+});
+
+// Fallback fit after 2s in case stabilization fires early
+setTimeout(() => { try { network.fit(); } catch(e){} }, 2000);
+</script>
+</body>
+</html>
