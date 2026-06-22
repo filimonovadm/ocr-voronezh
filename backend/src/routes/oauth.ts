@@ -9,7 +9,7 @@ const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
 const YANDEX_CLIENT_ID = process.env.YANDEX_CLIENT_ID || '';
 const YANDEX_CLIENT_SECRET = process.env.YANDEX_CLIENT_SECRET || '';
-const FRONTEND_URL = process.env.FRONTEND_URL || 'https://heroleaguetraining.website.yandexcloud.net';
+const FRONTEND_URL = process.env.FRONTEND_URL || 'https://ocr-voronezh.filimonovdenis.ru';
 const BACKEND_URL = process.env.BACKEND_URL || 'https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net';
 
 const GOOGLE_CALLBACK_URI = `${BACKEND_URL}/api/auth/google/callback`;
