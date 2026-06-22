@@ -101,6 +101,7 @@ jobs:
             --environment YDB_DATABASE=${{ secrets.YDB_DATABASE }} \
             --environment SA_KEY_B64=${{ secrets.SA_KEY_B64 }} \
             --environment NODE_ENV=production \
+            --environment FRONTEND_URL=https://ocr-voronezh.filimonovdenis.ru \
             --environment GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
             --environment GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }} \
             --environment YANDEX_CLIENT_ID=${{ secrets.YANDEX_CLIENT_ID }} \

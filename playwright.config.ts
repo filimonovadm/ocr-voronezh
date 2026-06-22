@@ -9,7 +9,7 @@ export default defineConfig({
   reporter: process.env.CI ? 'github' : 'list',
   timeout: 30_000,
   use: {
-    baseURL: process.env.BASE_URL ?? 'https://heroleaguetraining.website.yandexcloud.net',
+    baseURL: process.env.BASE_URL ?? 'https://ocr-voronezh.filimonovdenis.ru',
     trace: 'on-first-retry',
     headless: true,
   },

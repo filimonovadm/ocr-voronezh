@@ -8,7 +8,7 @@ on:
       - '.github/workflows/deploy-frontend.yml'
 
 env:
-  S3_BUCKET: heroleaguetraining
+  S3_BUCKET: ocr-voronezh.filimonovdenis.ru
   S3_ENDPOINT: https://storage.yandexcloud.net
 
 jobs:
