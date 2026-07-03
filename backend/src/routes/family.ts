@@ -18,7 +18,19 @@ export async function familyRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ success: true, data: { members: rows } });
   });
 
-  app.post('/', { preHandler: requireAuth }, async (request, reply) => {
+  app.post('/', {
+    preHandler: requireAuth,
+    schema: {
+      body: {
+        type: 'object',
+        properties: {
+          email: { type: ['string', 'null'], maxLength: 254 },
+          phone: { type: ['string', 'null'], maxLength: 32 },
+          relationship: { type: ['string', 'null'], maxLength: 50 },
+        },
+      },
+    },
+  }, async (request, reply) => {
     const { email, phone, relationship } = request.body as { email?: string; phone?: string; relationship?: string };
     if (!email && !phone) return reply.status(400).send({ success: false, error: 'email or phone required' });
 

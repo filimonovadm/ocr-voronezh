@@ -16,7 +16,7 @@ export async function qrRoutes(app: FastifyInstance): Promise<void> {
     const subscription = subRows[0] ?? null;
     const timestamp = Date.now();
     const payload = JSON.stringify({ uid: request.user.id, sid: subscription?.id ?? null, t: timestamp });
-    const secret = process.env.JWT_SECRET || 'secret';
+    const secret = process.env.JWT_SECRET as string;
     const signature = createHmac('sha256', secret).update(payload).digest('hex').substring(0, 16);
 
     return reply.send({

@@ -23,7 +23,21 @@ async function tryAuth(request: FastifyRequest): Promise<{ id: string; email: st
 }
 
 export async function bookingRoutes(app: FastifyInstance): Promise<void> {
-  app.post('/', async (request, reply) => {
+  app.post('/', {
+    config: { rateLimit: { max: 15, timeWindow: '1 minute' } },
+    schema: {
+      body: {
+        type: 'object',
+        required: ['session_id'],
+        properties: {
+          session_id: { type: 'string', maxLength: 36 },
+          for_user_id: { type: ['string', 'null'], maxLength: 36 },
+          guest_name: { type: ['string', 'null'], maxLength: 100 },
+          guest_phone: { type: ['string', 'null'], maxLength: 32 },
+        },
+      },
+    },
+  }, async (request, reply) => {
     const { session_id, for_user_id, guest_name, guest_phone } = request.body as {
       session_id: string;
       for_user_id?: string;
@@ -55,12 +69,26 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
     const sess = sessionRows[0];
     if (String(sess.status) !== 'active') return reply.status(400).send({ success: false, error: 'Session is not active' });
 
+    if (!isGuest && for_user_id && for_user_id !== authUser.id) {
+      const famRows = await queryRows(driver,
+        'SELECT member_user_id FROM family_members WHERE owner_user_id = $owner AND member_user_id = $member LIMIT 1;',
+        { $owner: TypedValues.utf8(authUser.id), $member: TypedValues.utf8(for_user_id) }
+      );
+      if (!famRows.length) return reply.status(403).send({ success: false, error: 'Not authorized to book for this user' });
+    }
+
     if (!isGuest) {
       const existingRows = await queryRows(driver,
         'SELECT id FROM bookings WHERE session_id = $sid AND user_id = $uid AND status != "cancelled" LIMIT 1;',
         { $sid: TypedValues.utf8(session_id), $uid: TypedValues.utf8(target_user_id) }
       );
       if (existingRows.length) return reply.status(409).send({ success: false, error: 'Already booked' });
+    } else {
+      const dupGuest = await queryRows(driver,
+        'SELECT id FROM bookings WHERE session_id = $sid AND guest_phone = $phone AND status != "cancelled" LIMIT 1;',
+        { $sid: TypedValues.utf8(session_id), $phone: TypedValues.utf8(guest_phone!) }
+      );
+      if (dupGuest.length) return reply.status(409).send({ success: false, error: 'Already booked' });
     }
 
     const isWaitlist = Number(sess.spots_taken) >= Number(sess.capacity);
@@ -148,17 +176,33 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ success: true, data: { bookings: rows } });
   });
 
-  app.post('/:id/rate', { preHandler: requireAuth }, async (request, reply) => {
+  app.post('/:id/rate', {
+    preHandler: requireAuth,
+    schema: {
+      body: {
+        type: 'object',
+        required: ['rating'],
+        properties: {
+          rating: { type: 'number', minimum: 1, maximum: 5 },
+          review: { type: ['string', 'null'], maxLength: 1000 },
+        },
+      },
+    },
+  }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const { rating, review } = request.body as { rating: number; review?: string };
     if (!rating || rating < 1 || rating > 5) return reply.status(400).send({ success: false, error: 'rating must be 1-5' });
 
     const driver = await getDriver();
     const rows = await queryRows(driver,
-      'SELECT id FROM bookings WHERE id = $id AND booker_user_id = $uid LIMIT 1;',
+      'SELECT status FROM bookings WHERE id = $id AND booker_user_id = $uid LIMIT 1;',
       { $id: TypedValues.utf8(id), $uid: TypedValues.utf8(request.user.id) }
     );
     if (!rows.length) return reply.status(404).send({ success: false, error: 'Booking not found' });
+    const bookingStatus = String(rows[0].status);
+    if (bookingStatus !== 'booked' && bookingStatus !== 'completed') {
+      return reply.status(400).send({ success: false, error: 'Only attended bookings can be rated' });
+    }
 
     await execQuery(driver,
       'UPDATE bookings SET rating = $rating, review = $review, status = "completed" WHERE id = $id;',

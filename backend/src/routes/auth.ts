@@ -7,8 +7,42 @@ import { requireAuth } from '../middleware/auth';
 import { optStr } from '../db/params';
 import { queryRows, execQuery } from '../db/helpers';
 
+const rateLimit = { max: 10, timeWindow: '1 minute' };
+
+const registerOpts = {
+  config: { rateLimit },
+  schema: {
+    body: {
+      type: 'object',
+      required: ['password', 'name'],
+      properties: {
+        email: { type: ['string', 'null'], maxLength: 254 },
+        phone: { type: ['string', 'null'], maxLength: 32 },
+        password: { type: 'string', minLength: 8, maxLength: 128 },
+        name: { type: 'string', minLength: 1, maxLength: 100 },
+        city: { type: ['string', 'null'], maxLength: 100 },
+      },
+    },
+  },
+};
+
+const loginOpts = {
+  config: { rateLimit },
+  schema: {
+    body: {
+      type: 'object',
+      required: ['password'],
+      properties: {
+        email: { type: ['string', 'null'], maxLength: 254 },
+        phone: { type: ['string', 'null'], maxLength: 32 },
+        password: { type: 'string', maxLength: 128 },
+      },
+    },
+  },
+};
+
 export async function authRoutes(app: FastifyInstance): Promise<void> {
-  app.post('/register', async (request, reply) => {
+  app.post('/register', registerOpts, async (request, reply) => {
     const { email, phone, password, name, city } = request.body as {
       email?: string;
       phone?: string;
@@ -56,7 +90,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(201).send({ success: true, data: { token, user: { id, email, phone, name, city, role: 'user' } } });
   });
 
-  app.post('/login', async (request, reply) => {
+  app.post('/login', loginOpts, async (request, reply) => {
     const { email, phone, password } = request.body as { email?: string; phone?: string; password: string };
     if (!password || (!email && !phone)) {
       return reply.status(400).send({ success: false, error: 'Credentials required' });

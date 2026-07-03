@@ -1,6 +1,7 @@
 import Fastify from 'fastify';
 import fastifyJwt from '@fastify/jwt';
 import fastifyCors from '@fastify/cors';
+import fastifyRateLimit from '@fastify/rate-limit';
 import { authRoutes } from './routes/auth';
 import { oauthRoutes } from './routes/oauth';
 import { scheduleRoutes } from './routes/schedule';
@@ -17,6 +18,7 @@ import { qrRoutes } from './routes/qr';
 import { closeDriver } from './db/client';
 
 const app = Fastify({
+  bodyLimit: Number(process.env.BODY_LIMIT) || 65536,
   logger: {
     level: process.env.LOG_LEVEL || 'info',
     ...(process.env.NODE_ENV !== 'production' && {
@@ -38,6 +40,27 @@ app.register(fastifyCors, {
 });
 
 app.register(fastifyJwt, { secret: JWT_SECRET });
+
+// Security: DoS/flood protection. Key by verified user id (authenticated), else by IP.
+// A raw token must NOT be trusted as the key: an attacker could rotate it per request
+// to get a fresh bucket each time and bypass the limit entirely.
+app.register(fastifyRateLimit, {
+  global: true,
+  max: Number(process.env.RATE_LIMIT_MAX) || 120,
+  timeWindow: process.env.RATE_LIMIT_WINDOW || '1 minute',
+  keyGenerator: (request) => {
+    const token = request.headers['x-auth-token'];
+    if (typeof token === 'string' && token) {
+      try {
+        const payload = app.jwt.verify<{ id: string }>(token);
+        if (payload?.id) return `user:${payload.id}`;
+      } catch {
+        // invalid/forged token → fall through to IP-based limiting
+      }
+    }
+    return request.ip;
+  },
+});
 
 app.register(authRoutes, { prefix: '/api/auth' });
 app.register(oauthRoutes, { prefix: '/api/auth' });
