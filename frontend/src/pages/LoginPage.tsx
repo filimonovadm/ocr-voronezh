@@ -106,7 +106,7 @@ export function LoginPage() {
           </div>
 
           <a
-            href={`${import.meta.env.VITE_API_URL?.replace('/api', '') || ''}/api/auth/google`}
+            href={`${import.meta.env.VITE_API_URL?.replace(/\/api\/?$/, '') || ''}/api/auth/google`}
             className="flex items-center justify-center gap-3 w-full h-12 rounded-2xl border border-surface-border bg-surface-raised hover:bg-surface-hover transition font-semibold text-sm text-ink"
           >
             <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24">
@@ -119,7 +119,7 @@ export function LoginPage() {
           </a>
 
           <a
-            href={`${import.meta.env.VITE_API_URL?.replace('/api', '') || ''}/api/auth/yandex`}
+            href={`${import.meta.env.VITE_API_URL?.replace(/\/api\/?$/, '') || ''}/api/auth/yandex`}
             className="flex items-center justify-center gap-3 w-full h-12 rounded-2xl border border-surface-border bg-surface-raised hover:bg-surface-hover transition font-semibold text-sm text-ink"
           >
             <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24">
