@@ -1,0 +1,17 @@
+folder_id   = "REPLACE_WITH_EMINOV_FOLDER_ID"
+sa_key_file = "../../sa-key-eminov.json"
+
+domain     = "ocr-voronezh.ru"
+api_domain = "api.ocr-voronezh.ru"
+
+jwt_secret = "REPLACE_WITH_PROD_JWT_SECRET"
+sa_key_b64 = "REPLACE_WITH_BASE64_OF_EMINOV_SA_KEY_JSON"
+
+google_client_id     = "REPLACE_WITH_GOOGLE_CLIENT_ID"
+google_client_secret = "REPLACE_WITH_GOOGLE_CLIENT_SECRET"
+yandex_client_id     = "REPLACE_WITH_YANDEX_CLIENT_ID"
+yandex_client_secret = "REPLACE_WITH_YANDEX_CLIENT_SECRET"
+
+# After the first image is pushed to the eminov registry created by this module,
+# set this to cr.yandex/<registry_id>/heroleague-backend:latest and re-apply.
+backend_image = "cr.yandex/placeholder/heroleague-backend:latest"

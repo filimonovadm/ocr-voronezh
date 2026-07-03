@@ -18,9 +18,14 @@ frontend/.env.local
 
 # Sensitive files - NEVER commit
 sa-key.json
+sa-key-eminov.json
 *.key.json
 *-key.json
 service-account*.json
+
+# Terraform tfvars (contain secrets)
+*.tfvars
+!*.tfvars.example
 
 # Terraform state (contains secrets)
 **/.terraform/

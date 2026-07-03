@@ -8,8 +8,15 @@ on:
       - '.github/workflows/deploy-frontend.yml'
 
 env:
-  S3_BUCKET: ocr-voronezh.filimonovdenis.ru
   S3_ENDPOINT: https://storage.yandexcloud.net
+  # TEST (personal cloud)
+  TEST_S3_BUCKET: ocr-voronezh.filimonovdenis.ru
+  TEST_API_URL: https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net/api
+  TEST_SITE_URL: https://ocr-voronezh.filimonovdenis.ru
+  # PROD (eminov cloud)
+  PROD_S3_BUCKET: ocr-voronezh.ru
+  PROD_API_URL: https://api.ocr-voronezh.ru/api
+  PROD_SITE_URL: https://ocr-voronezh.ru
 
 jobs:
   typecheck:
@@ -27,33 +34,67 @@ jobs:
       - run: npx tsc --noEmit
         working-directory: frontend
 
-  deploy:
-    name: Build & Deploy
+  # Frontend cannot be a single build-once artifact: VITE_API_URL is baked at
+  # build time and differs between test and prod. Instead we build BOTH artifacts
+  # from the SAME checkout (same commit SHA) so test and prod are guaranteed to be
+  # the same source — preserving the anti-drift guarantee of build-once-deploy-many.
+  build:
+    name: Build (test + prod artifacts from same SHA)
     runs-on: ubuntu-latest
     needs: typecheck
-    outputs:
-      previous_index_backed_up: ${{ steps.backup-index.outputs.backed_up }}
     defaults:
       run:
         working-directory: frontend
-
     steps:
       - uses: actions/checkout@v5
-
       - uses: actions/setup-node@v5
         with:
           node-version: 20
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-
       - run: npm ci
 
-      - name: Build
+      - name: Build TEST artifact
         env:
-          VITE_API_URL: https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net/api
+          VITE_API_URL: ${{ env.TEST_API_URL }}
           VITE_USE_MOCK: "false"
           VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
         run: npm run build
+
+      - name: Upload TEST artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist-test-${{ github.sha }}
+          path: frontend/dist/
+          retention-days: 1
+
+      - name: Build PROD artifact
+        env:
+          VITE_API_URL: ${{ env.PROD_API_URL }}
+          VITE_USE_MOCK: "false"
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+        run: npm run build
+
+      - name: Upload PROD artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist-prod-${{ github.sha }}
+          path: frontend/dist/
+          retention-days: 1
+
+  deploy-test:
+    name: Deploy to TEST (personal)
+    runs-on: ubuntu-latest
+    needs: build
+    environment: test
+    outputs:
+      previous_index_backed_up: ${{ steps.backup-index.outputs.backed_up }}
+    steps:
+      - name: Download TEST artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist-test-${{ github.sha }}
+          path: dist
 
       - name: Backup previous index.html
         id: backup-index
@@ -62,7 +103,7 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_KEY_SECRET }}
           AWS_DEFAULT_REGION: ru-central1
         run: |
-          if aws s3 cp s3://${{ env.S3_BUCKET }}/index.html s3://${{ env.S3_BUCKET }}/index.html.bak \
+          if aws s3 cp s3://${{ env.TEST_S3_BUCKET }}/index.html s3://${{ env.TEST_S3_BUCKET }}/index.html.bak \
             --endpoint-url ${{ env.S3_ENDPOINT }} \
             --acl public-read 2>/dev/null; then
             echo "backed_up=true" >> "$GITHUB_OUTPUT"
@@ -76,7 +117,7 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_KEY_SECRET }}
           AWS_DEFAULT_REGION: ru-central1
         run: |
-          aws s3 sync dist/ s3://${{ env.S3_BUCKET }}/ \
+          aws s3 sync dist/ s3://${{ env.TEST_S3_BUCKET }}/ \
             --endpoint-url ${{ env.S3_ENDPOINT }} \
             --acl public-read \
             --delete \
@@ -90,16 +131,16 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_KEY_SECRET }}
           AWS_DEFAULT_REGION: ru-central1
         run: |
-          aws s3 cp dist/index.html s3://${{ env.S3_BUCKET }}/index.html \
+          aws s3 cp dist/index.html s3://${{ env.TEST_S3_BUCKET }}/index.html \
             --endpoint-url ${{ env.S3_ENDPOINT }} \
             --acl public-read \
             --cache-control "no-cache,no-store,must-revalidate" \
             --content-type "text/html"
 
   smoke-test:
-    name: Smoke Test
+    name: Smoke Test (TEST)
     runs-on: ubuntu-latest
-    needs: deploy
+    needs: deploy-test
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -119,20 +160,121 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
-  rollback:
-    name: Rollback on Failure
+  # Manual approval gate. Native required-reviewers is unavailable on private
+  # Free/Pro/Team repos, so we use trstringer/manual-approval (opens a GitHub
+  # Issue, tags the approver, blocks until "approved"; "denied" fails the gate
+  # so all prod jobs are skipped). Pinned to a commit SHA for supply-chain safety.
+  approval:
+    name: Approve PROD deploy
     runs-on: ubuntu-latest
-    needs: [deploy, smoke-test]
-    if: always() && needs.smoke-test.result == 'failure'
+    needs: smoke-test
+    permissions:
+      issues: write
     steps:
-      - name: Rollback index.html from backup
-        if: needs.deploy.outputs.previous_index_backed_up == 'true'
+      - name: Wait for manual approval
+        uses: trstringer/manual-approval@fa642940caf8412403569b28b2db4a1df08a83a3
+        with:
+          secret: ${{ github.TOKEN }}
+          approvers: filimonovadm
+          minimum-approvals: 1
+          issue-title: "Approve PROD frontend deploy for ${{ github.sha }}"
+          issue-body: >
+            TEST deploy + smoke passed for commit ${{ github.sha }}.
+            Comment "approved" to deploy to PROD (ocr-voronezh.ru), or "denied" to stop.
+          timeout-minutes: 1440
+
+  deploy-prod:
+    name: Deploy to PROD (eminov)
+    runs-on: ubuntu-latest
+    needs: approval
+    environment: production
+    outputs:
+      previous_index_backed_up: ${{ steps.backup-index.outputs.backed_up }}
+    steps:
+      - name: Download PROD artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist-prod-${{ github.sha }}
+          path: dist
+
+      - name: Backup previous index.html
+        id: backup-index
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.YC_S3_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_KEY_SECRET }}
           AWS_DEFAULT_REGION: ru-central1
         run: |
-          aws s3 cp s3://${{ env.S3_BUCKET }}/index.html.bak s3://${{ env.S3_BUCKET }}/index.html \
+          if aws s3 cp s3://${{ env.PROD_S3_BUCKET }}/index.html s3://${{ env.PROD_S3_BUCKET }}/index.html.bak \
+            --endpoint-url ${{ env.S3_ENDPOINT }} \
+            --acl public-read 2>/dev/null; then
+            echo "backed_up=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "backed_up=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload assets (immutable cache)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.YC_S3_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_KEY_SECRET }}
+          AWS_DEFAULT_REGION: ru-central1
+        run: |
+          aws s3 sync dist/ s3://${{ env.PROD_S3_BUCKET }}/ \
+            --endpoint-url ${{ env.S3_ENDPOINT }} \
+            --acl public-read \
+            --delete \
+            --cache-control "public,max-age=31536000,immutable" \
+            --exclude "index.html" \
+            --exclude "index.html.bak"
+
+      - name: Upload index.html (no cache)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.YC_S3_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_KEY_SECRET }}
+          AWS_DEFAULT_REGION: ru-central1
+        run: |
+          aws s3 cp dist/index.html s3://${{ env.PROD_S3_BUCKET }}/index.html \
+            --endpoint-url ${{ env.S3_ENDPOINT }} \
+            --acl public-read \
+            --cache-control "no-cache,no-store,must-revalidate" \
+            --content-type "text/html"
+
+  smoke-prod:
+    name: Smoke Test (PROD)
+    runs-on: ubuntu-latest
+    needs: deploy-prod
+    steps:
+      - name: Verify PROD site is reachable over HTTPS
+        run: |
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "${{ env.PROD_SITE_URL }}/" || true)
+            if [ "$code" = "200" ]; then
+              echo "PROD site returned 200"
+              exit 0
+            fi
+            echo "Attempt $i: got HTTP $code, retrying..."
+            sleep 3
+          done
+          echo "PROD site did not return 200 after 20 attempts"
+          exit 1
+
+  # Rollback PROD only. Uses always() + explicit failure checks (NOT bare
+  # if: failure()) so it never fires when the approval gate was denied
+  # (deploy-prod is then "skipped", not "failure").
+  rollback-prod:
+    name: Rollback PROD on Failure
+    runs-on: ubuntu-latest
+    needs: [deploy-prod, smoke-prod]
+    environment: production
+    if: always() && (needs.deploy-prod.result == 'failure' || needs.smoke-prod.result == 'failure')
+    steps:
+      - name: Rollback index.html from backup
+        if: needs.deploy-prod.outputs.previous_index_backed_up == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.YC_S3_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_S3_KEY_SECRET }}
+          AWS_DEFAULT_REGION: ru-central1
+        run: |
+          aws s3 cp s3://${{ env.PROD_S3_BUCKET }}/index.html.bak s3://${{ env.PROD_S3_BUCKET }}/index.html \
             --endpoint-url ${{ env.S3_ENDPOINT }} \
             --acl public-read \
             --cache-control "no-cache,no-store,must-revalidate" \

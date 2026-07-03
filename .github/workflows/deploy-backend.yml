@@ -7,11 +7,21 @@ on:
       - 'backend/**'
       - '.github/workflows/deploy-backend.yml'
 
+# Test cloud (personal) config lives in the `test` GitHub Environment.
+# Prod cloud (eminov) config lives in the `production` GitHub Environment.
+# Both environments use the SAME secret names so steps stay env-agnostic.
 env:
-  YC_FOLDER_ID: b1g7scs6lgrf9ijk4dff
-  YC_REGISTRY: crpdhn2sdv42n950jo8l
-  BACKEND_IMAGE: cr.yandex/crpdhn2sdv42n950jo8l/heroleague-backend
-  CONTAINER_ID: bbaoa8u0si8nb2b4ii0i
+  # Test (personal) cloud — used by the build + deploy-test jobs.
+  TEST_YC_FOLDER_ID: b1g7scs6lgrf9ijk4dff
+  TEST_YC_REGISTRY: crpdhn2sdv42n950jo8l
+  TEST_BACKEND_IMAGE: cr.yandex/crpdhn2sdv42n950jo8l/heroleague-backend
+  TEST_CONTAINER_ID: bbaoa8u0si8nb2b4ii0i
+  TEST_HEALTH_URL: https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net/health
+  TEST_FRONTEND_URL: https://ocr-voronezh.filimonovdenis.ru
+  # Prod (eminov) cloud — used by deploy-prod. IDs come from `terraform/prod` outputs.
+  PROD_HEALTH_URL: https://api.ocr-voronezh.ru/health
+  PROD_FRONTEND_URL: https://ocr-voronezh.ru
+  PROD_BACKEND_URL: https://api.ocr-voronezh.ru
 
 jobs:
   typecheck:
@@ -29,16 +39,17 @@ jobs:
       - run: npx tsc --noEmit
         working-directory: backend
 
-  deploy:
-    name: Build & Deploy
+  # Build the image ONCE. Push to the test registry (for deploy-test) AND export
+  # the same image as a tar artifact. deploy-prod loads that identical tar and
+  # pushes it to the eminov registry after approval, so test and prod run
+  # byte-identical artifacts and nothing reaches prod on rejection.
+  build:
+    name: Build Image (once)
     runs-on: ubuntu-latest
     needs: typecheck
-    outputs:
-      previous_revision_id: ${{ steps.prev-revision.outputs.revision_id }}
     defaults:
       run:
         working-directory: backend
-
     steps:
       - uses: actions/checkout@v5
 
@@ -53,7 +64,7 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
-      - name: Login to Yandex Container Registry
+      - name: Login to test Container Registry
         env:
           YC_SA_KEY_JSON: ${{ secrets.YC_SA_KEY_JSON }}
         run: |
@@ -62,35 +73,51 @@ jobs:
             --password-stdin \
             cr.yandex
 
-      - name: Build & push Docker image
+      - name: Build & push (test registry) and export tar
         uses: docker/build-push-action@v5
         with:
           context: ./backend
           push: true
           platforms: linux/amd64
-          tags: ${{ env.BACKEND_IMAGE }}:${{ github.sha }},${{ env.BACKEND_IMAGE }}:latest
+          tags: ${{ env.TEST_BACKEND_IMAGE }}:${{ github.sha }},${{ env.TEST_BACKEND_IMAGE }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          outputs: type=docker,dest=/tmp/backend-image.tar
 
-      - name: Deploy to Yandex Serverless Container
-        id: prev-revision
+      - name: Upload image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-image-${{ github.sha }}
+          path: /tmp/backend-image.tar
+          retention-days: 1
+
+  deploy-test:
+    name: Deploy to Test (personal)
+    runs-on: ubuntu-latest
+    needs: build
+    environment: test
+    outputs:
+      previous_revision_id: ${{ steps.deploy.outputs.revision_id }}
+    steps:
+      - name: Deploy revision to test container
+        id: deploy
         run: |
           curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -a
           export PATH="$HOME/yandex-cloud/bin:$PATH"
 
           echo '${{ secrets.YC_SA_KEY_JSON }}' > /tmp/sa-key.json
           yc config set service-account-key /tmp/sa-key.json
-          yc config set folder-id ${{ env.YC_FOLDER_ID }}
+          yc config set folder-id ${{ env.TEST_YC_FOLDER_ID }}
 
           PREV_REVISION=$(yc serverless container revision list \
-            --container-id ${{ env.CONTAINER_ID }} \
+            --container-id ${{ env.TEST_CONTAINER_ID }} \
             --limit 1 \
             --format json | python3 -c "import sys,json; revs=json.load(sys.stdin); print(revs[0]['id'] if revs else '')" 2>/dev/null || echo "")
           echo "revision_id=$PREV_REVISION" >> "$GITHUB_OUTPUT"
 
           yc serverless container revision deploy \
-            --container-id ${{ env.CONTAINER_ID }} \
-            --image ${{ env.BACKEND_IMAGE }}:${{ github.sha }} \
+            --container-id ${{ env.TEST_CONTAINER_ID }} \
+            --image ${{ env.TEST_BACKEND_IMAGE }}:${{ github.sha }} \
             --cores 1 \
             --memory 512MB \
             --concurrency 16 \
@@ -101,7 +128,7 @@ jobs:
             --environment YDB_DATABASE=${{ secrets.YDB_DATABASE }} \
             --environment SA_KEY_B64=${{ secrets.SA_KEY_B64 }} \
             --environment NODE_ENV=production \
-            --environment FRONTEND_URL=https://ocr-voronezh.filimonovdenis.ru \
+            --environment FRONTEND_URL=${{ env.TEST_FRONTEND_URL }} \
             --environment GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
             --environment GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }} \
             --environment YANDEX_CLIENT_ID=${{ secrets.YANDEX_CLIENT_ID }} \
@@ -110,28 +137,149 @@ jobs:
           rm -f /tmp/sa-key.json
 
   smoke-test:
-    name: Smoke Test
+    name: Smoke Test (test)
     runs-on: ubuntu-latest
-    needs: deploy
+    needs: deploy-test
     steps:
-      - name: Wait for backend health
+      - name: Wait for test backend health
         run: |
           for i in $(seq 1 20); do
-            status=$(curl -s -o /dev/null -w "%{http_code}" https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net/health)
-            if [ "$status" = "200" ]; then echo "Backend is up"; exit 0; fi
+            status=$(curl -s -o /dev/null -w "%{http_code}" ${{ env.TEST_HEALTH_URL }})
+            if [ "$status" = "200" ]; then echo "Test backend is up"; exit 0; fi
             echo "Attempt $i: status=$status, retrying in 3s..."
             sleep 3
           done
-          echo "Backend did not become healthy in time"
+          echo "Test backend did not become healthy in time"
           exit 1
 
-  rollback:
-    name: Rollback on Failure
+  # Manual approval gate. Native required-reviewers is unavailable on private
+  # Free/Pro/Team repos, so we use an Issue-based gate. It opens an issue tagging
+  # the approver; comment `approved` to proceed or `denied` to stop (prod skipped).
+  approval:
+    name: Await Prod Approval
     runs-on: ubuntu-latest
-    needs: [deploy, smoke-test]
-    if: always() && needs.smoke-test.result == 'failure'
+    needs: smoke-test
+    permissions:
+      issues: write
     steps:
-      - name: Rollback to previous revision
+      - name: Manual approval
+        uses: trstringer/manual-approval@fa642940caf8412403569b28b2db4a1df08a83a3 # v1.13.1
+        with:
+          secret: ${{ github.TOKEN }}
+          approvers: filimonovadm
+          minimum-approvals: 1
+          issue-title: "Approve PROD deploy of backend ${{ github.sha }}"
+          issue-body: >
+            Test deploy succeeded. Approve to deploy the backend to PROD
+            (eminov / api.ocr-voronezh.ru). Comment "approved" to proceed or
+            "denied" to cancel.
+          timeout-minutes: 1440
+
+  deploy-prod:
+    name: Deploy to Prod (eminov)
+    runs-on: ubuntu-latest
+    needs: approval
+    environment: production
+    outputs:
+      previous_revision_id: ${{ steps.deploy.outputs.revision_id }}
+    steps:
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Download image artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-image-${{ github.sha }}
+          path: /tmp
+
+      # Load the exact image built pre-approval and push it to the eminov
+      # registry. Only prod credentials are used here (single cr.yandex login),
+      # and the push happens only after approval, so nothing reaches prod on
+      # rejection. The loaded image keeps its original test-registry repo tag,
+      # so we re-tag to the prod repo before pushing.
+      - name: Login to prod Container Registry
+        env:
+          YC_SA_KEY_JSON: ${{ secrets.YC_SA_KEY_JSON }}
+        run: |
+          printf '%s' "$YC_SA_KEY_JSON" | docker login \
+            --username json_key --password-stdin cr.yandex
+
+      - name: Load, re-tag and push image to prod registry
+        env:
+          TEST_BACKEND_IMAGE: ${{ env.TEST_BACKEND_IMAGE }}
+          PROD_BACKEND_IMAGE: ${{ secrets.PROD_BACKEND_IMAGE }}
+        run: |
+          docker load --input /tmp/backend-image.tar
+          docker tag "$TEST_BACKEND_IMAGE:${{ github.sha }}" "$PROD_BACKEND_IMAGE:${{ github.sha }}"
+          docker tag "$TEST_BACKEND_IMAGE:${{ github.sha }}" "$PROD_BACKEND_IMAGE:latest"
+          docker push "$PROD_BACKEND_IMAGE:${{ github.sha }}"
+          docker push "$PROD_BACKEND_IMAGE:latest"
+
+      - name: Deploy revision to prod container
+        id: deploy
+        env:
+          PROD_BACKEND_IMAGE: ${{ secrets.PROD_BACKEND_IMAGE }}
+        run: |
+          curl -sSL https://storage.yandexcloud.net/yandexcloud-yc/install.sh | bash -s -- -a
+          export PATH="$HOME/yandex-cloud/bin:$PATH"
+
+          echo '${{ secrets.YC_SA_KEY_JSON }}' > /tmp/sa-key.json
+          yc config set service-account-key /tmp/sa-key.json
+          yc config set folder-id ${{ secrets.YC_FOLDER_ID }}
+
+          PREV_REVISION=$(yc serverless container revision list \
+            --container-id ${{ secrets.YC_CONTAINER_ID }} \
+            --limit 1 \
+            --format json | python3 -c "import sys,json; revs=json.load(sys.stdin); print(revs[0]['id'] if revs else '')" 2>/dev/null || echo "")
+          echo "revision_id=$PREV_REVISION" >> "$GITHUB_OUTPUT"
+
+          yc serverless container revision deploy \
+            --container-id ${{ secrets.YC_CONTAINER_ID }} \
+            --image "$PROD_BACKEND_IMAGE:${{ github.sha }}" \
+            --cores 1 \
+            --memory 512MB \
+            --concurrency 16 \
+            --execution-timeout 30s \
+            --service-account-id ${{ secrets.YC_SA_ID }} \
+            --environment JWT_SECRET=${{ secrets.JWT_SECRET }} \
+            --environment YDB_ENDPOINT=${{ secrets.YDB_ENDPOINT }} \
+            --environment YDB_DATABASE=${{ secrets.YDB_DATABASE }} \
+            --environment SA_KEY_B64=${{ secrets.SA_KEY_B64 }} \
+            --environment NODE_ENV=production \
+            --environment FRONTEND_URL=${{ env.PROD_FRONTEND_URL }} \
+            --environment BACKEND_URL=${{ env.PROD_BACKEND_URL }} \
+            --environment GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
+            --environment GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }} \
+            --environment YANDEX_CLIENT_ID=${{ secrets.YANDEX_CLIENT_ID }} \
+            --environment YANDEX_CLIENT_SECRET=${{ secrets.YANDEX_CLIENT_SECRET }}
+
+          rm -f /tmp/sa-key.json
+
+  smoke-prod:
+    name: Smoke Test (prod)
+    runs-on: ubuntu-latest
+    needs: deploy-prod
+    steps:
+      - name: Wait for prod backend health
+        run: |
+          for i in $(seq 1 20); do
+            status=$(curl -s -o /dev/null -w "%{http_code}" ${{ env.PROD_HEALTH_URL }})
+            if [ "$status" = "200" ]; then echo "Prod backend is up"; exit 0; fi
+            echo "Attempt $i: status=$status, retrying in 3s..."
+            sleep 3
+          done
+          echo "Prod backend did not become healthy in time"
+          exit 1
+
+  # Rollback ONLY when a prod job actually failed. Uses explicit result checks so
+  # it never fires on approval rejection (deploy-prod is skipped, not failed).
+  rollback-prod:
+    name: Rollback Prod on Failure
+    runs-on: ubuntu-latest
+    needs: [deploy-prod, smoke-prod]
+    if: always() && (needs.deploy-prod.result == 'failure' || needs.smoke-prod.result == 'failure')
+    environment: production
+    steps:
+      - name: Rollback prod to previous revision
         env:
           YC_SA_KEY_JSON: ${{ secrets.YC_SA_KEY_JSON }}
         run: |
@@ -139,15 +287,15 @@ jobs:
           export PATH="$HOME/yandex-cloud/bin:$PATH"
           echo '${{ secrets.YC_SA_KEY_JSON }}' > /tmp/sa-key.json
           yc config set service-account-key /tmp/sa-key.json
-          yc config set folder-id ${{ env.YC_FOLDER_ID }}
+          yc config set folder-id ${{ secrets.YC_FOLDER_ID }}
 
-          PREV_REVISION="${{ needs.deploy.outputs.previous_revision_id }}"
+          PREV_REVISION="${{ needs.deploy-prod.outputs.previous_revision_id }}"
           if [ -z "$PREV_REVISION" ]; then
-            echo "No previous revision, skipping rollback"
+            echo "No previous prod revision, skipping rollback"
             exit 0
           fi
           yc serverless container rollback \
-            --id ${{ env.CONTAINER_ID }} \
+            --id ${{ secrets.YC_CONTAINER_ID }} \
             --revision-id "$PREV_REVISION"
 
           rm -f /tmp/sa-key.json
