@@ -81,7 +81,17 @@ Use the **same names** as the `test` environment so the workflow stays env-agnos
 | `YDB_ENDPOINT` / `YDB_DATABASE` | from `terraform output` (prod YDB) |
 | `SA_KEY_B64` | base64 of the eminov SA key JSON used by the app |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | prod OAuth |
-| `YANDEX_CLIENT_ID` / `YANDEX_CLIENT_SECRET` | prod OAuth |
+| `YANDEX_CLIENT_ID` / `YANDEX_CLIENT_SECRET` | prod OAuth — see note below |
+
+> **OAuth app ownership (prod vs test).** The **prod** Yandex OAuth app is
+> registered in the **eminov** Yandex account (redirect URI
+> `https://api.ocr-voronezh.ru/api/auth/yandex/callback`); the **test** Yandex
+> OAuth app lives in the maintainer's personal Yandex account (redirect URI
+> `https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net/api/auth/yandex/callback`).
+> They are **separate apps with separate `YANDEX_CLIENT_ID`/`YANDEX_CLIENT_SECRET`**,
+> so a test login can never surface the prod consent screen (or vice versa).
+> Keep the prod credentials only in the GitHub `production` environment and in
+> `terraform/prod/terraform.tfvars` (gitignored). The same applies to Google OAuth.
 
 These are **prod-only** secrets (the `test` env reads its equivalents from
 workflow `env:` literals, so they only need to exist in the `production` env):
