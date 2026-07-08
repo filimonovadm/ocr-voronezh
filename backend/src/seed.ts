@@ -17,6 +17,8 @@ async function seed(): Promise<void> {
   const trainerId2 = '00000002-0000-0000-0000-000000000002';
   const venueId1 = '00000003-0000-0000-0000-000000000001';
   const venueId2 = '00000003-0000-0000-0000-000000000002';
+  const venueId3 = '00000003-0000-0000-0000-000000000003';
+  const venueId4 = '00000003-0000-0000-0000-000000000004';
 
   const cities = [
     { id: '00000004-0000-0000-0000-000000000001', name: 'Воронеж', tz: 'Europe/Moscow' },
@@ -63,6 +65,14 @@ async function seed(): Promise<void> {
     await session.executeQuery(
       'UPSERT INTO venues (id, name, city, address, lat, lng, photos, created_at) VALUES ($id, $name, $city, $addr, $lat, $lng, $photos, $now);',
       { $id: TypedValues.utf8(venueId2), $name: TypedValues.utf8('Центральный парк'), $city: TypedValues.utf8('Воронеж'), $addr: TypedValues.utf8('ул. Никитинская, 1'), $lat: TypedValues.double(51.6680), $lng: TypedValues.double(39.1843), $photos: optJson('[]'), $now: TypedValues.uint64(now) }
+    );
+    await session.executeQuery(
+      'UPSERT INTO venues (id, name, city, address, lat, lng, photos, created_at) VALUES ($id, $name, $city, $addr, $lat, $lng, $photos, $now);',
+      { $id: TypedValues.utf8(venueId3), $name: TypedValues.utf8('Лайтфит'), $city: TypedValues.utf8('Воронеж'), $addr: TypedValues.utf8('Ленинский проспект, 172Д, Зал №1'), $lat: TypedValues.double(51.6423), $lng: TypedValues.double(39.2695), $photos: optJson('[]'), $now: TypedValues.uint64(now) }
+    );
+    await session.executeQuery(
+      'UPSERT INTO venues (id, name, city, address, lat, lng, photos, created_at) VALUES ($id, $name, $city, $addr, $lat, $lng, $photos, $now);',
+      { $id: TypedValues.utf8(venueId4), $name: TypedValues.utf8('СОК Олимпик'), $city: TypedValues.utf8('Воронеж'), $addr: TypedValues.utf8('Московский проспект, 150'), $lat: TypedValues.double(51.7096), $lng: TypedValues.double(39.1706), $photos: optJson('[]'), $now: TypedValues.uint64(now) }
     );
     console.log('Venues seeded');
 

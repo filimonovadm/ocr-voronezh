@@ -75,3 +75,7 @@ yarn-error.log*
 
 # Brand assets (large files, not for git)
 логотипы ocr/
+
+# AI agent artifacts
+.claude/
+CLAUDE.md
