@@ -4,34 +4,21 @@ import { Link } from "react-router-dom";
 import { Users, Search } from "lucide-react";
 import { trainersApi } from "@/api/endpoints";
 import { useCityStore } from "@/store/city";
-import type { SessionType } from "@/types";
-import { SESSION_TYPE_LABEL, cn } from "@/lib/utils";
+import { SESSION_TYPE_LABEL } from "@/lib/utils";
 import { Avatar } from "@/components/ui/Avatar";
 import { StarRating } from "@/components/ui/StarRating";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
 
-const SPEC_CHIPS: Array<{ value: SessionType | "all"; label: string }> = [
-  { value: "all", label: "Все" },
-  { value: "running", label: "Бег" },
-  { value: "functional", label: "Функционал" },
-  { value: "ocr", label: "OCR" },
-  { value: "strength", label: "Сила" },
-  { value: "yoga", label: "Йога" },
-  { value: "trail", label: "Трейл" },
-];
-
 export function TrainersPage() {
   const { cityId } = useCityStore();
-  const [spec, setSpec] = useState<SessionType | "all">("all");
   const [search, setSearch] = useState("");
 
   const params = useMemo(
     () => ({
       cityId: cityId === "all" ? undefined : cityId,
-      specialization: spec === "all" ? undefined : spec,
     }),
-    [cityId, spec],
+    [cityId],
   );
 
   const { data: trainers = [], isLoading } = useQuery({
@@ -66,18 +53,6 @@ export function TrainersPage() {
         />
       </div>
 
-      <div className="flex gap-1.5 overflow-x-auto hide-scrollbar -mx-4 px-4 pb-2 mb-4">
-        {SPEC_CHIPS.map((c) => (
-          <button
-            key={c.value}
-            onClick={() => setSpec(c.value)}
-            className={cn("chip", spec === c.value && "chip-active")}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
-
       {isLoading ? (
         <div className="grid grid-cols-2 gap-3">
           {[1, 2, 3, 4].map((i) => (
@@ -88,7 +63,7 @@ export function TrainersPage() {
         <EmptyState
           icon={Users}
           title="Тренеры не найдены"
-          description="Попробуй сменить город или специализацию."
+          description="Попробуй сменить город."
         />
       ) : (
         <div className="grid grid-cols-2 gap-3">
