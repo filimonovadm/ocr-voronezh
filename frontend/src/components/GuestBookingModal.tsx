@@ -17,6 +17,20 @@ export function GuestBookingModal({ open, onClose, onConfirm, isPending }: Props
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
 
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    if (raw === "") {
+      setPhone("");
+      return;
+    }
+    if (!raw.startsWith("+")) {
+      const digits = raw.replace(/\D/g, "").replace(/^[78]/, "");
+      setPhone("+7" + digits);
+      return;
+    }
+    setPhone(raw);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !phone.trim()) return;
@@ -57,7 +71,7 @@ export function GuestBookingModal({ open, onClose, onConfirm, isPending }: Props
           <input
             type="tel"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={handlePhoneChange}
             placeholder="+7 (900) 000-00-00"
             required
             className="w-full bg-surface-hover border border-surface-border rounded-xl px-4 py-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary transition"
