@@ -5,7 +5,6 @@ import type {
   FamilyMember,
   NewsItem,
   Review,
-  Subscription,
   Trainer,
   TrainingSession,
   User,
@@ -398,30 +397,6 @@ export const MOCK_BOOKINGS: Booking[] = [
   },
 ];
 
-export const MOCK_SUBSCRIPTIONS: Subscription[] = [
-  {
-    id: "sub1",
-    userId: "u1",
-    name: "HERO UNLIMITED",
-    level: "PRO",
-    status: "active",
-    expiresAt: dayOffset(40, 23, 59),
-    sessionsLeft: 14,
-    sessionsTotal: 20,
-  },
-  {
-    id: "sub2",
-    userId: "u1",
-    name: "OCR INTENSIVE",
-    level: "MASTER",
-    status: "frozen",
-    expiresAt: dayOffset(80, 23, 59),
-    frozenUntil: dayOffset(10, 23, 59),
-    sessionsLeft: 6,
-    sessionsTotal: 10,
-  },
-];
-
 export const MOCK_FAMILY: FamilyMember[] = [
   { id: "f1", firstName: "Мария", lastName: "Воин", relation: "Супруга", age: 32 },
   { id: "f2", firstName: "Артём", lastName: "Воин", relation: "Сын", age: 10 },
@@ -439,8 +414,8 @@ export const MOCK_NEWS: NewsItem[] = [
   },
   {
     id: "n2",
-    title: "−30% на годовой абонемент",
-    body: "Только до конца недели. Активируется через личный кабинет.",
+    title: "−30% на групповые тренировки",
+    body: "Только до конца недели. Записывайся через приложение.",
     type: "promo",
     publishedAt: dayOffset(-2, 12, 0),
   },

@@ -351,9 +351,7 @@ export function SessionDetailPage() {
         </div>
         <div className="text-right">
           <div className="section-label">ОПЛАТА</div>
-          <div className="text-xs text-ink-dim">
-            Баланс или <span className="text-primary">абонемент</span>
-          </div>
+          <div className="text-xs text-ink-dim">Баланс</div>
         </div>
       </div>
 

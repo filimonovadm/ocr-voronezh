@@ -11,7 +11,6 @@ import type {
   Review,
   Role,
   ScheduleFilters,
-  Subscription,
   Trainer,
   TrainingSession,
   User,
@@ -26,7 +25,6 @@ import {
   MOCK_NEWS,
   MOCK_REVIEWS,
   MOCK_SESSIONS,
-  MOCK_SUBSCRIPTIONS,
   MOCK_TRAINER_USER,
   MOCK_TRAINERS,
   MOCK_USER,
@@ -373,33 +371,6 @@ export const trainersApi = {
           rating: 5,
           reviewsCount: 0,
         };
-      },
-    );
-  },
-};
-
-export const subscriptionsApi = {
-  async my(): Promise<Subscription[]> {
-    return withFallback(
-      async () => (await apiClient.get<Subscription[]>("/subscriptions/my")).data,
-      async () => MOCK_SUBSCRIPTIONS,
-    );
-  },
-  async freeze(id: string): Promise<Subscription> {
-    return withFallback(
-      async () => (await apiClient.post<Subscription>(`/subscriptions/${id}/freeze`)).data,
-      async () => {
-        await delay(300);
-        return { ...MOCK_SUBSCRIPTIONS[0], status: "frozen", id };
-      },
-    );
-  },
-  async unfreeze(id: string): Promise<Subscription> {
-    return withFallback(
-      async () => (await apiClient.post<Subscription>(`/subscriptions/${id}/unfreeze`)).data,
-      async () => {
-        await delay(300);
-        return { ...MOCK_SUBSCRIPTIONS[0], status: "active", id, frozenUntil: undefined };
       },
     );
   },

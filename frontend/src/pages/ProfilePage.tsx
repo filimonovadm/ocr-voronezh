@@ -1,13 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useMemo, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  Award,
   ChevronRight,
   LogOut,
-  Pause,
-  Play,
   Plus,
   RefreshCw,
   Shield,
@@ -17,23 +14,15 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/auth";
-import { familyApi, subscriptionsApi } from "@/api/endpoints";
+import { familyApi } from "@/api/endpoints";
 import { apiClient } from "@/api/client";
-import type { Subscription } from "@/types";
 import { cn, formatRub, initials } from "@/lib/utils";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
 
 export function ProfilePage() {
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
   const queryClient = useQueryClient();
-
-  const { data: subs = [], isLoading: subsLoading } = useQuery({
-    queryKey: ["subs"],
-    queryFn: subscriptionsApi.my,
-  });
 
   const { data: family = [] } = useQuery({
     queryKey: ["family"],
@@ -46,22 +35,6 @@ export function ProfilePage() {
     const t = Date.now();
     return JSON.stringify({ uid: user?.id, t, n: qrNonce });
   }, [user?.id, qrNonce]);
-
-  const freezeMut = useMutation({
-    mutationFn: (id: string) => subscriptionsApi.freeze(id),
-    onSuccess: () => {
-      toast.success("Абонемент заморожен");
-      queryClient.invalidateQueries({ queryKey: ["subs"] });
-    },
-  });
-
-  const unfreezeMut = useMutation({
-    mutationFn: (id: string) => subscriptionsApi.unfreeze(id),
-    onSuccess: () => {
-      toast.success("Абонемент активирован");
-      queryClient.invalidateQueries({ queryKey: ["subs"] });
-    },
-  });
 
   if (!user) return null;
 
@@ -136,31 +109,6 @@ export function ProfilePage() {
           </div>
         </div>
       </div>
-
-      <Section title="АБОНЕМЕНТЫ" delay={140}>
-        {subsLoading ? (
-          <div className="space-y-2">
-            <Skeleton className="h-24 w-full" />
-            <Skeleton className="h-24 w-full" />
-          </div>
-        ) : subs.length === 0 ? (
-          <div className="card-surface p-5 text-center text-sm text-ink-dim">
-            У тебя пока нет абонементов
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {subs.map((s, i) => (
-              <SubscriptionCard
-                key={s.id}
-                sub={s}
-                delay={i * 40}
-                onFreeze={() => freezeMut.mutate(s.id)}
-                onUnfreeze={() => unfreezeMut.mutate(s.id)}
-              />
-            ))}
-          </div>
-        )}
-      </Section>
 
       <Section title="СЕМЬЯ" delay={200} action={<AddBtn onClick={() => setShowAddFamily(true)} />}>
         {family.length === 0 ? (
@@ -326,97 +274,5 @@ function BalanceCard({
       <div className="h-display text-xl text-ink">{value}</div>
     </div>
   );
-}
-
-function SubscriptionCard({
-  sub,
-  delay,
-  onFreeze,
-  onUnfreeze,
-}: {
-  sub: Subscription;
-  delay: number;
-  onFreeze: () => void;
-  onUnfreeze: () => void;
-}) {
-  const expires = new Date(sub.expiresAt);
-  const isFrozen = sub.status === "frozen";
-  const pct = sub.sessionsTotal ? Math.round(((sub.sessionsLeft || 0) / sub.sessionsTotal) * 100) : 0;
-
-  return (
-    <div
-      className="relative overflow-hidden card-surface p-4 animate-fade-up"
-      style={{ animationDelay: `${delay}ms` }}
-    >
-      <div
-        aria-hidden
-        className={cn(
-          "absolute -top-16 -right-16 h-40 w-40 rounded-full blur-3xl opacity-30",
-          isFrozen ? "bg-info" : "bg-gradient-primary",
-        )}
-      />
-      <div className="relative flex items-start justify-between gap-2 mb-2">
-        <div>
-          <div className="flex items-center gap-2">
-            <Award className="h-4 w-4 text-primary" />
-            <div className="h-display text-lg text-ink leading-none">{sub.name}</div>
-          </div>
-          <div className="text-[10px] uppercase tracking-[0.2em] text-ink-muted mt-1">{sub.level}</div>
-        </div>
-        <SubStatusBadge status={sub.status} />
-      </div>
-
-      {sub.sessionsTotal != null && (
-        <div className="relative mb-3 mt-2">
-          <div className="flex items-center justify-between text-[11px] mb-1.5">
-            <span className="text-ink-dim">Осталось тренировок</span>
-            <span className="font-bold text-ink">
-              {sub.sessionsLeft} <span className="text-ink-muted font-normal">/ {sub.sessionsTotal}</span>
-            </span>
-          </div>
-          <div className="h-1.5 bg-surface-hover rounded-full overflow-hidden">
-            <div
-              className="h-full rounded-full bg-gradient-primary"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-        </div>
-      )}
-
-      <div className="relative flex items-center justify-between text-xs text-ink-dim">
-        <span>
-          До: <span className="text-ink-dim">{expires.toLocaleDateString("ru-RU")}</span>
-        </span>
-        {isFrozen ? (
-          <button
-            onClick={onUnfreeze}
-            className="flex items-center gap-1 text-success font-semibold uppercase tracking-wider hover:brightness-110 transition"
-          >
-            <Play className="h-3 w-3" /> Разморозить
-          </button>
-        ) : (
-          <button
-            onClick={onFreeze}
-            className="flex items-center gap-1 text-info font-semibold uppercase tracking-wider hover:brightness-110 transition"
-          >
-            <Pause className="h-3 w-3" /> Заморозить
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function SubStatusBadge({ status }: { status: Subscription["status"] }) {
-  switch (status) {
-    case "active":
-      return <Badge tone="success">Активен</Badge>;
-    case "frozen":
-      return <Badge tone="info">Заморожен</Badge>;
-    case "expired":
-      return <Badge tone="muted">Истёк</Badge>;
-    case "pending":
-      return <Badge tone="warning">Ожидает</Badge>;
-  }
 }
 

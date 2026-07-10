@@ -19,8 +19,6 @@ export type BookingStatus =
   | "attended"
   | "no_show";
 
-export type SubscriptionStatus = "active" | "frozen" | "expired" | "pending";
-
 export type NewsType = "news" | "promo" | "offer";
 
 export interface City {
@@ -102,18 +100,6 @@ export interface Booking {
   createdAt: string;
   rating?: number;
   reviewText?: string;
-}
-
-export interface Subscription {
-  id: string;
-  userId: string;
-  name: string;
-  level: string;
-  status: SubscriptionStatus;
-  expiresAt: string;
-  sessionsLeft?: number;
-  sessionsTotal?: number;
-  frozenUntil?: string;
 }
 
 export interface FamilyMember {

@@ -36,14 +36,6 @@ const MOCK_NOTIFICATIONS: Notification[] = [
     read: true,
     type: "system",
   },
-  {
-    id: "4",
-    title: "Абонемент активирован",
-    body: "Ваш абонемент «Безлимит» активирован. Приступайте к тренировкам!",
-    time: "1 нед назад",
-    read: true,
-    type: "system",
-  },
 ];
 
 const TYPE_DOT: Record<Notification["type"], string> = {
