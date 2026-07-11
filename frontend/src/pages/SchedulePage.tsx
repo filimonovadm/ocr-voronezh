@@ -12,7 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import { apiClient } from "@/api/client";
-import { bookingsApi, sessionsApi } from "@/api/endpoints";
+import { bookingsApi, familyApi, sessionsApi } from "@/api/endpoints";
 import { useAuthStore, useIsTrainerOrAdmin } from "@/store/auth";
 import { useCityStore } from "@/store/city";
 import type { Booking, Difficulty, SessionType, TrainingSession } from "@/types";
@@ -20,6 +20,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { GuestBookingModal } from "@/components/GuestBookingModal";
+import { FamilyPickerModal } from "@/components/FamilyPickerModal";
 import {
   DIFFICULTY_LABEL,
   SESSION_TYPE_LABEL,
@@ -170,6 +171,7 @@ function spotsTone(left: number): SpotsTone {
 interface BookVariables {
   sessionId: string;
   guest?: { name: string; phone: string };
+  familyMemberId?: string;
 }
 
 interface ApiErrorShape {
@@ -245,14 +247,15 @@ export function SchedulePage() {
   }, [sessions]);
 
   const bookMut = useMutation<Booking, unknown, BookVariables>({
-    mutationFn: async ({ sessionId, guest }) => {
+    mutationFn: async ({ sessionId, guest, familyMemberId }) => {
       if (USE_MOCK) {
-        return bookingsApi.create(sessionId);
+        return bookingsApi.create(sessionId, familyMemberId ? { familyMemberId } : undefined);
       }
       const res = await apiClient.post<Booking>("/bookings", {
         session_id: sessionId,
         city_id: cityId === "all" ? undefined : cityId,
         ...(guest ? { guest_name: guest.name, guest_phone: guest.phone } : {}),
+        ...(familyMemberId ? { family_member_id: familyMemberId } : {}),
       });
       return res.data;
     },
@@ -658,7 +661,7 @@ export function SchedulePage() {
               delay={i * 40}
               isAuthenticated={isAuthenticated}
               busy={bookMut.isPending && bookMut.variables?.sessionId === s.id}
-              onBook={(id, guest) => bookMut.mutate({ sessionId: id, guest })}
+              onBook={(id, opts) => bookMut.mutate({ sessionId: id, ...opts })}
             />
           ))}
         </div>
@@ -722,7 +725,10 @@ interface SessionRowProps {
   delay: number;
   isAuthenticated: boolean;
   busy: boolean;
-  onBook: (sessionId: string, guest?: { name: string; phone: string }) => void;
+  onBook: (
+    sessionId: string,
+    opts?: { guest?: { name: string; phone: string }; familyMemberId?: string },
+  ) => void;
 }
 
 function SessionRow({
@@ -733,6 +739,7 @@ function SessionRow({
   onBook,
 }: SessionRowProps) {
   const [guestModalOpen, setGuestModalOpen] = useState(false);
+  const [familyPickerOpen, setFamilyPickerOpen] = useState(false);
   const left = session.capacity - session.bookedCount;
   const isFull = left <= 0;
   const isBooked = !!session.isUserBooked;
@@ -741,12 +748,22 @@ function SessionRow({
   const isPast = isSessionPast(session.startsAt, session.durationMin);
   const bookingOpen = isBookingOpen(session.startsAt, session.durationMin);
 
+  const { data: familyMembers = [] } = useQuery({
+    queryKey: ["family"],
+    queryFn: familyApi.my,
+    enabled: isAuthenticated,
+  });
+
   const handleBookClick: React.MouseEventHandler<HTMLButtonElement> = (e) => {
     e.preventDefault();
     e.stopPropagation();
     if (busy || isFull || !bookingOpen) return;
     if (!isAuthenticated) {
       setGuestModalOpen(true);
+      return;
+    }
+    if (familyMembers.length > 0) {
+      setFamilyPickerOpen(true);
       return;
     }
     onBook(session.id);
@@ -759,9 +776,19 @@ function SessionRow({
       onClose={() => setGuestModalOpen(false)}
       onConfirm={(guest) => {
         setGuestModalOpen(false);
-        onBook(session.id, guest);
+        onBook(session.id, { guest });
       }}
       isPending={busy}
+    />
+    <FamilyPickerModal
+      open={familyPickerOpen}
+      members={familyMembers}
+      isPending={busy}
+      onClose={() => setFamilyPickerOpen(false)}
+      onPick={(familyMemberId) => {
+        setFamilyPickerOpen(false);
+        onBook(session.id, familyMemberId ? { familyMemberId } : undefined);
+      }}
     />
     <Link
       to={`/schedule/${session.id}`}

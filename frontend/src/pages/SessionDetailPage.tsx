@@ -27,7 +27,6 @@ import {
   formatBookingOpensAt,
   formatDateTime,
   formatRub,
-  initials,
   isBookingOpen,
   isSessionPast,
   spotBadge,
@@ -39,12 +38,13 @@ import { StarRating } from "@/components/ui/StarRating";
 import { Badge } from "@/components/ui/Badge";
 import { useAuthStore, useIsTrainerOrAdmin } from "@/store/auth";
 import { GuestBookingModal } from "@/components/GuestBookingModal";
+import { FamilyPickerModal } from "@/components/FamilyPickerModal";
 
 export function SessionDetailPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { isAuthenticated, user } = useAuthStore();
+  const { isAuthenticated } = useAuthStore();
   const isTrainerOrAdmin = useIsTrainerOrAdmin();
   const [guestModalOpen, setGuestModalOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
@@ -447,45 +447,15 @@ export function SessionDetailPage() {
         isPending={bookMut.isPending}
       />
 
-      {familyPickerOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm p-4" onClick={() => setFamilyPickerOpen(false)}>
-          <div className="bg-surface w-full max-w-sm rounded-2xl p-5 space-y-3 animate-fade-up" onClick={(e) => e.stopPropagation()}>
-            <h3 className="h-display text-lg text-ink">Кого записать?</h3>
-            <div className="space-y-2">
-              <button
-                onClick={() => { setFamilyPickerOpen(false); bookMut.mutate(undefined); }}
-                disabled={bookMut.isPending}
-                className="w-full text-left card-surface p-3 rounded-xl hover:border-primary/30 transition flex items-center gap-3"
-              >
-                <div className="h-9 w-9 rounded-full bg-gradient-primary flex items-center justify-center text-xs font-bold text-white">
-                  {initials(user?.firstName, user?.lastName)}
-                </div>
-                <span className="font-semibold text-ink text-sm">Себя</span>
-              </button>
-              {familyMembers.map((m) => {
-                const parts = m.name.trim().split(/\s+/);
-                const first = parts[0] ?? "";
-                const last = parts.slice(1).join(" ");
-                return (
-                  <button
-                    key={m.id}
-                    onClick={() => bookMut.mutate({ familyMemberId: m.id })}
-                    disabled={bookMut.isPending}
-                    className="w-full text-left card-surface p-3 rounded-xl hover:border-primary/30 transition flex items-center gap-3"
-                  >
-                    <Avatar firstName={first} lastName={last} size={36} />
-                    <div className="flex-1 min-w-0">
-                      <div className="font-semibold text-ink text-sm">{m.name}</div>
-                      {m.relationship && <div className="text-[11px] text-ink-muted">{m.relationship}</div>}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            <button onClick={() => setFamilyPickerOpen(false)} className="btn-muted w-full">Отмена</button>
-          </div>
-        </div>
-      )}
+      <FamilyPickerModal
+        open={familyPickerOpen}
+        members={familyMembers}
+        isPending={bookMut.isPending}
+        onClose={() => setFamilyPickerOpen(false)}
+        onPick={(familyMemberId) =>
+          bookMut.mutate(familyMemberId ? { familyMemberId } : undefined)
+        }
+      />
     </div>
   );
 }

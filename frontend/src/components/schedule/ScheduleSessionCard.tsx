@@ -1,9 +1,9 @@
 import { Link } from "react-router-dom";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { useState } from "react";
 import { Check, Hourglass, MapPin } from "lucide-react";
-import { bookingsApi } from "@/api/endpoints";
+import { bookingsApi, familyApi } from "@/api/endpoints";
 import type { TrainingSession } from "@/types";
 import {
   SESSION_TYPE_LABEL,
@@ -16,6 +16,7 @@ import {
 } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth";
 import { GuestBookingModal } from "@/components/GuestBookingModal";
+import { FamilyPickerModal } from "@/components/FamilyPickerModal";
 
 interface Props {
   session: TrainingSession;
@@ -42,18 +43,27 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuthStore();
   const [guestModalOpen, setGuestModalOpen] = useState(false);
+  const [familyPickerOpen, setFamilyPickerOpen] = useState(false);
   const left = session.capacity - session.bookedCount;
   const fullyBooked = left <= 0;
   const booked = !!session.isUserBooked;
   const waitlisted = !!session.isUserWaitlisted;
 
+  const { data: familyMembers = [] } = useQuery({
+    queryKey: ["family"],
+    queryFn: familyApi.my,
+    enabled: isAuthenticated,
+  });
+
   const bookMut = useMutation({
-    mutationFn: (opts?: { guest?: { name: string; phone: string } }) => bookingsApi.create(session.id, opts),
+    mutationFn: (opts?: { guest?: { name: string; phone: string }; familyMemberId?: string }) =>
+      bookingsApi.create(session.id, opts),
     onSuccess: (b) => {
       toast.success(
         b.status === "waitlisted" ? "Вы в листе ожидания" : "Запись подтверждена!",
       );
       setGuestModalOpen(false);
+      setFamilyPickerOpen(false);
       queryClient.invalidateQueries({ queryKey: ["sessions"] });
       queryClient.invalidateQueries({ queryKey: ["bookings"] });
     },
@@ -69,6 +79,10 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
     if (booked || waitlisted || bookMut.isPending || !bookingOpen) return;
     if (!isAuthenticated) {
       setGuestModalOpen(true);
+      return;
+    }
+    if (familyMembers.length > 0) {
+      setFamilyPickerOpen(true);
       return;
     }
     bookMut.mutate(undefined);
@@ -218,6 +232,14 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
       onClose={() => setGuestModalOpen(false)}
       onConfirm={(guest) => bookMut.mutate({ guest })}
       isPending={bookMut.isPending}
+    />
+
+    <FamilyPickerModal
+      open={familyPickerOpen}
+      members={familyMembers}
+      isPending={bookMut.isPending}
+      onClose={() => setFamilyPickerOpen(false)}
+      onPick={(familyMemberId) => bookMut.mutate(familyMemberId ? { familyMemberId } : undefined)}
     />
     </>
   );
