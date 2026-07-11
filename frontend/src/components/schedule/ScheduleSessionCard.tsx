@@ -48,7 +48,7 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
   const waitlisted = !!session.isUserWaitlisted;
 
   const bookMut = useMutation({
-    mutationFn: (guest?: { name: string; phone: string }) => bookingsApi.create(session.id, guest),
+    mutationFn: (opts?: { guest?: { name: string; phone: string } }) => bookingsApi.create(session.id, opts),
     onSuccess: (b) => {
       toast.success(
         b.status === "waitlisted" ? "Вы в листе ожидания" : "Запись подтверждена!",
@@ -216,7 +216,7 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
     <GuestBookingModal
       open={guestModalOpen}
       onClose={() => setGuestModalOpen(false)}
-      onConfirm={(guest) => bookMut.mutate(guest)}
+      onConfirm={(guest) => bookMut.mutate({ guest })}
       isPending={bookMut.isPending}
     />
     </>

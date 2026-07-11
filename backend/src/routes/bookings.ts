@@ -32,15 +32,17 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
         properties: {
           session_id: { type: 'string', maxLength: 36 },
           for_user_id: { type: ['string', 'null'], maxLength: 36 },
+          family_member_id: { type: ['string', 'null'], maxLength: 36 },
           guest_name: { type: ['string', 'null'], maxLength: 100 },
           guest_phone: { type: ['string', 'null'], maxLength: 32 },
         },
       },
     },
   }, async (request, reply) => {
-    const { session_id, for_user_id, guest_name, guest_phone } = request.body as {
+    const { session_id, for_user_id, family_member_id, guest_name, guest_phone } = request.body as {
       session_id: string;
       for_user_id?: string;
+      family_member_id?: string;
       guest_name?: string;
       guest_phone?: string;
     };
@@ -77,7 +79,19 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
       if (!famRows.length) return reply.status(403).send({ success: false, error: 'Not authorized to book for this user' });
     }
 
-    if (!isGuest) {
+    if (!isGuest && family_member_id) {
+      const fmRows = await queryRows(driver,
+        'SELECT id FROM family_members WHERE id = $fmid AND owner_user_id = $uid LIMIT 1;',
+        { $fmid: TypedValues.utf8(family_member_id), $uid: TypedValues.utf8(authUser.id) }
+      );
+      if (!fmRows.length) return reply.status(403).send({ success: false, error: 'Not authorized to book for this family member' });
+
+      const dupFam = await queryRows(driver,
+        'SELECT id FROM bookings WHERE session_id = $sid AND family_member_id = $fmid AND status != "cancelled" LIMIT 1;',
+        { $sid: TypedValues.utf8(session_id), $fmid: TypedValues.utf8(family_member_id) }
+      );
+      if (dupFam.length) return reply.status(409).send({ success: false, error: 'Already booked' });
+    } else if (!isGuest) {
       const existingRows = await queryRows(driver,
         'SELECT id FROM bookings WHERE session_id = $sid AND user_id = $uid AND status != "cancelled" LIMIT 1;',
         { $sid: TypedValues.utf8(session_id), $uid: TypedValues.utf8(target_user_id) }
@@ -97,8 +111,8 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
 
     await driver.tableClient.withSession(async (session) => {
       await session.executeQuery(
-        `UPSERT INTO bookings (id, user_id, session_id, booker_user_id, status, payment_id, rating, review, guest_name, guest_phone, created_at)
-         VALUES ($id, $user_id, $session_id, $booker_id, $status, NULL, NULL, NULL, $guest_name, $guest_phone, $created_at);`,
+        `UPSERT INTO bookings (id, user_id, session_id, booker_user_id, status, payment_id, rating, review, guest_name, guest_phone, family_member_id, created_at)
+         VALUES ($id, $user_id, $session_id, $booker_id, $status, NULL, NULL, NULL, $guest_name, $guest_phone, $family_member_id, $created_at);`,
         {
           $id: TypedValues.utf8(bookingId),
           $user_id: TypedValues.utf8(target_user_id),
@@ -107,6 +121,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
           $status: TypedValues.utf8(status),
           $guest_name: guest_name ? TypedValues.optional(TypedValues.utf8(guest_name)) : TypedValues.optionalNull(Types.UTF8),
           $guest_phone: guest_phone ? TypedValues.optional(TypedValues.utf8(guest_phone)) : TypedValues.optionalNull(Types.UTF8),
+          $family_member_id: family_member_id ? TypedValues.optional(TypedValues.utf8(family_member_id)) : TypedValues.optionalNull(Types.UTF8),
           $created_at: TypedValues.uint64(now),
         }
       );
@@ -160,14 +175,16 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
   app.get('/my', { preHandler: requireAuth }, async (request, reply) => {
     const driver = await getDriver();
     const rows = await queryRows(driver,
-      `SELECT b.id, b.status, b.rating, b.review, b.created_at,
+      `SELECT b.id, b.status, b.rating, b.review, b.created_at, b.family_member_id,
               s.id AS session_id, s.title, s.start_time, s.duration_minutes, s.discipline, s.difficulty, s.city,
               t.name AS trainer_name, t.photo_url AS trainer_photo,
-              v.name AS venue_name, v.address AS venue_address
+              v.name AS venue_name, v.address AS venue_address,
+              fm.full_name AS family_member_name
        FROM bookings AS b
        LEFT JOIN sessions AS s ON s.id = b.session_id
        LEFT JOIN trainers AS t ON t.id = s.trainer_id
        LEFT JOIN venues AS v ON v.id = s.venue_id
+       LEFT JOIN family_members AS fm ON fm.id = b.family_member_id
        WHERE b.booker_user_id = $uid
        ORDER BY s.start_time DESC
        LIMIT 100;`,

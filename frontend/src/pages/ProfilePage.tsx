@@ -3,11 +3,11 @@ import { useState, useMemo, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  ChevronRight,
   LogOut,
   Plus,
   RefreshCw,
   Shield,
+  Trash2,
   Wallet,
   Sparkles,
   X,
@@ -15,7 +15,6 @@ import {
 import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/auth";
 import { familyApi } from "@/api/endpoints";
-import { apiClient } from "@/api/client";
 import { cn, formatRub, initials } from "@/lib/utils";
 import { Avatar } from "@/components/ui/Avatar";
 
@@ -31,6 +30,16 @@ export function ProfilePage() {
 
   const [qrNonce, setQrNonce] = useState(0);
   const [showAddFamily, setShowAddFamily] = useState(false);
+
+  async function handleRemoveFamily(id: string) {
+    try {
+      await familyApi.remove(id);
+      queryClient.invalidateQueries({ queryKey: ["family"] });
+      toast.success("Участник удалён");
+    } catch {
+      toast.error("Не удалось удалить участника");
+    }
+  }
   const qrPayload = useMemo(() => {
     const t = Date.now();
     return JSON.stringify({ uid: user?.id, t, n: qrNonce });
@@ -117,21 +126,30 @@ export function ProfilePage() {
           </div>
         ) : (
           <div className="space-y-2">
-            {family.map((m) => (
-              <div key={m.id} className="card-surface p-3 flex items-center gap-3">
-                <Avatar firstName={m.firstName} lastName={m.lastName} size={40} />
-                <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-ink text-sm">
-                    {m.firstName} {m.lastName}
+            {family.map((m) => {
+              const parts = m.name.trim().split(/\s+/);
+              const first = parts[0] ?? "";
+              const last = parts.slice(1).join(" ");
+              const age = m.birthYear ? new Date().getFullYear() - m.birthYear : undefined;
+              return (
+                <div key={m.id} className="card-surface p-3 flex items-center gap-3">
+                  <Avatar firstName={first} lastName={last} size={40} />
+                  <div className="flex-1 min-w-0">
+                    <div className="font-semibold text-ink text-sm">{m.name}</div>
+                    <div className="text-[11px] text-ink-muted">
+                      {m.relationship}
+                      {age ? ` · ${age} лет` : ""}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-ink-muted">
-                    {m.relation}
-                    {m.age ? ` · ${m.age} лет` : ""}
-                  </div>
+                  <button
+                    onClick={() => handleRemoveFamily(m.id)}
+                    className="h-8 w-8 rounded-full flex items-center justify-center text-ink-muted hover:text-danger hover:bg-danger/10 transition"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
-                <ChevronRight className="h-4 w-4 text-ink-muted" />
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Section>
@@ -199,13 +217,14 @@ function AddFamilyModal({ onClose, onSuccess }: { onClose: () => void; onSuccess
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const data = new FormData(formRef.current!);
-    const firstName = (data.get("firstName") as string).trim();
-    const lastName = (data.get("lastName") as string | null)?.trim() ?? "";
-    const relation = (data.get("relation") as string).trim();
-    if (!firstName || !relation) return;
+    const name = (data.get("name") as string).trim();
+    const relationship = (data.get("relationship") as string).trim();
+    const birthYearStr = (data.get("birthYear") as string | null)?.trim();
+    if (!name || !relationship) return;
+    const birth_year = birthYearStr ? parseInt(birthYearStr, 10) : undefined;
     setLoading(true);
     try {
-      await apiClient.post("/family", { firstName, lastName, relation });
+      await familyApi.add({ name, relationship, birth_year });
       toast.success("Участник добавлен");
       onSuccess();
     } catch {
@@ -230,15 +249,15 @@ function AddFamilyModal({ onClose, onSuccess }: { onClose: () => void; onSuccess
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-3">
           <div>
             <label className="section-label block mb-1.5">Имя *</label>
-            <input name="firstName" required className="input-base" placeholder="Иван" />
-          </div>
-          <div>
-            <label className="section-label block mb-1.5">Фамилия</label>
-            <input name="lastName" className="input-base" placeholder="Иванов" />
+            <input name="name" required maxLength={100} className="input-base" placeholder="Артём Петров" />
           </div>
           <div>
             <label className="section-label block mb-1.5">Кем приходится *</label>
-            <input name="relation" required className="input-base" placeholder="Ребёнок, Супруг(а)..." />
+            <input name="relationship" required maxLength={50} className="input-base" placeholder="Сын, Дочь, Супруг(а)..." />
+          </div>
+          <div>
+            <label className="section-label block mb-1.5">Год рождения</label>
+            <input name="birthYear" type="number" min={1900} max={2100} className="input-base" placeholder="2016" />
           </div>
           <button type="submit" disabled={loading} className="btn-primary w-full mt-2">
             {loading ? "Сохранение..." : "Добавить"}

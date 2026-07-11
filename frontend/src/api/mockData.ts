@@ -395,11 +395,21 @@ export const MOCK_BOOKINGS: Booking[] = [
     status: "attended",
     createdAt: dayOffset(-4, 10, 0),
   },
+  {
+    id: "b4",
+    sessionId: "s7",
+    session: MOCK_SESSIONS[6],
+    userId: "u1",
+    status: "booked",
+    createdAt: new Date().toISOString(),
+    familyMemberId: "f2",
+    familyMemberName: "Артём Воин",
+  },
 ];
 
 export const MOCK_FAMILY: FamilyMember[] = [
-  { id: "f1", firstName: "Мария", lastName: "Воин", relation: "Супруга", age: 32 },
-  { id: "f2", firstName: "Артём", lastName: "Воин", relation: "Сын", age: 10 },
+  { id: "f1", name: "Мария Воин", relationship: "Супруга", birthYear: 1994 },
+  { id: "f2", name: "Артём Воин", relationship: "Сын", birthYear: 2016 },
 ];
 
 export const MOCK_NEWS: NewsItem[] = [

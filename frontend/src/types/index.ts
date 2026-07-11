@@ -100,14 +100,16 @@ export interface Booking {
   createdAt: string;
   rating?: number;
   reviewText?: string;
+  familyMemberId?: string;
+  familyMemberName?: string;
 }
 
 export interface FamilyMember {
   id: string;
-  firstName: string;
-  lastName: string;
-  relation?: string;
-  age?: number;
+  name: string;
+  relationship?: string;
+  birthYear?: number;
+  memberUserId?: string | null;
 }
 
 export interface NewsItem {

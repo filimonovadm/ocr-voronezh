@@ -82,6 +82,8 @@ function normalizeBooking(b: Record<string, unknown>): Record<string, unknown> {
     createdAt: b.created_at ? new Date(Number(b.created_at)).toISOString() : b.createdAt,
     rating: b.rating ?? null,
     reviewText: b.review ?? b.reviewText ?? null,
+    familyMemberId: b.family_member_id ?? b.familyMemberId ?? null,
+    familyMemberName: b.family_member_name ?? b.familyMemberName ?? null,
     session: (b.session_id || b.title) ? {
       id: b.session_id ?? b.sessionId,
       title: b.title,

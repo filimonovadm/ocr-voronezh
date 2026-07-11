@@ -3,19 +3,33 @@ import { v4 as uuidv4 } from 'uuid';
 import { TypedValues } from 'ydb-sdk';
 import { getDriver } from '../db/client';
 import { requireAuth } from '../middleware/auth';
-import { optStr } from '../db/params';
+import { optStr, optUint32 } from '../db/params';
 import { queryRows, execQuery } from '../db/helpers';
 
 export async function familyRoutes(app: FastifyInstance): Promise<void> {
   app.get('/', { preHandler: requireAuth }, async (request, reply) => {
     const driver = await getDriver();
     const rows = await queryRows(driver,
-      `SELECT fm.id, fm.relationship, fm.created_at, u.id AS member_id, u.name AS member_name, u.email AS member_email, u.city AS member_city
-       FROM family_members AS fm LEFT JOIN users AS u ON u.id = fm.member_user_id
+      `SELECT fm.id, fm.relationship, fm.full_name, fm.birth_year, fm.member_user_id, fm.created_at,
+              u.name AS member_name, u.email AS member_email
+       FROM family_members AS fm
+       LEFT JOIN users AS u ON u.id = fm.member_user_id AND fm.member_user_id != ""
        WHERE fm.owner_user_id = $uid;`,
       { $uid: TypedValues.utf8(request.user.id) }
     );
-    return reply.send({ success: true, data: { members: rows } });
+    const members = rows.map((r: Record<string, unknown>) => {
+      const fullName = r.full_name ? String(r.full_name) : '';
+      const memberName = r.member_name ? String(r.member_name) : '';
+      const memberUserId = r.member_user_id ? String(r.member_user_id) : '';
+      return {
+        id: String(r.id),
+        name: fullName || memberName || '',
+        relationship: r.relationship ? String(r.relationship) : undefined,
+        birthYear: r.birth_year ? Number(r.birth_year) : undefined,
+        memberUserId: memberUserId && memberUserId !== '' ? memberUserId : undefined,
+      };
+    });
+    return reply.send({ success: true, data: { members } });
   });
 
   app.post('/', {
@@ -24,17 +38,44 @@ export async function familyRoutes(app: FastifyInstance): Promise<void> {
       body: {
         type: 'object',
         properties: {
+          name: { type: ['string', 'null'], maxLength: 100 },
           email: { type: ['string', 'null'], maxLength: 254 },
           phone: { type: ['string', 'null'], maxLength: 32 },
           relationship: { type: ['string', 'null'], maxLength: 50 },
+          birth_year: { type: ['integer', 'null'], minimum: 1900, maximum: 2100 },
         },
       },
     },
   }, async (request, reply) => {
-    const { email, phone, relationship } = request.body as { email?: string; phone?: string; relationship?: string };
-    if (!email && !phone) return reply.status(400).send({ success: false, error: 'email or phone required' });
+    const { name, email, phone, relationship, birth_year } = request.body as {
+      name?: string; email?: string; phone?: string; relationship?: string; birth_year?: number;
+    };
 
     const driver = await getDriver();
+    const id = uuidv4();
+    const now = Date.now();
+
+    // Standalone profile path: name provided (no email/phone lookup)
+    if (name) {
+      await execQuery(driver,
+        `UPSERT INTO family_members (id, owner_user_id, member_user_id, full_name, relationship, birth_year, created_at)
+         VALUES ($id, $owner, $member, $name, $rel, $by, $now);`,
+        {
+          $id: TypedValues.utf8(id),
+          $owner: TypedValues.utf8(request.user.id),
+          $member: TypedValues.utf8(''),
+          $name: TypedValues.utf8(name.trim()),
+          $rel: optStr(relationship),
+          $by: optUint32(birth_year ?? null),
+          $now: TypedValues.uint64(now),
+        }
+      );
+      return reply.status(201).send({ success: true, data: { id } });
+    }
+
+    // Legacy path: link by email/phone
+    if (!email && !phone) return reply.status(400).send({ success: false, error: 'name, email or phone required' });
+
     const field = email ? 'email' : 'phone';
     const identifier = (email || phone)!;
 
@@ -45,8 +86,6 @@ export async function familyRoutes(app: FastifyInstance): Promise<void> {
     if (!memberRows.length) return reply.status(404).send({ success: false, error: 'User not found' });
 
     const member_id = String(memberRows[0].id);
-    const id = uuidv4();
-    const now = Date.now();
 
     await execQuery(driver,
       `UPSERT INTO family_members (id, owner_user_id, member_user_id, relationship, created_at)

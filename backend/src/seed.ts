@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { TypedValues } from 'ydb-sdk';
 import { getDriver } from './db/client';
-import { optStr, optJson } from './db/params';
+import { optStr, optJson, optUint32 } from './db/params';
 
 async function seed(): Promise<void> {
   const driver = await getDriver();
@@ -178,6 +178,45 @@ async function seed(): Promise<void> {
       );
     }
     console.log('News seeded');
+
+    const familyMemberId1 = '00000008-0000-0000-0000-000000000001';
+    const familyMemberId2 = '00000008-0000-0000-0000-000000000002';
+    for (const [fmId, fmName, fmRel, fmBirthYear] of [
+      [familyMemberId1, 'Артём Петров', 'Сын', 2016],
+      [familyMemberId2, 'Мария Петрова', 'Дочь', 2019],
+    ] as const) {
+      await session.executeQuery(
+        `UPSERT INTO family_members (id, owner_user_id, member_user_id, full_name, relationship, birth_year, created_at)
+         VALUES ($id, $owner, $member, $name, $rel, $by, $now);`,
+        {
+          $id: TypedValues.utf8(fmId),
+          $owner: TypedValues.utf8(userId1),
+          $member: TypedValues.utf8(''),
+          $name: TypedValues.utf8(fmName),
+          $rel: optStr(fmRel),
+          $by: optUint32(fmBirthYear),
+          $now: TypedValues.uint64(now),
+        }
+      );
+    }
+    console.log('Family members seeded');
+
+    const familyBookingId = '00000009-0000-0000-0000-000000000001';
+    const firstSessionId = '00000005-0000-0000-0000-000000000001';
+    await session.executeQuery(
+      `UPSERT INTO bookings (id, user_id, session_id, booker_user_id, status, payment_id, rating, review, guest_name, guest_phone, family_member_id, created_at)
+       VALUES ($id, $uid, $sid, $booker, $status, NULL, NULL, NULL, NULL, NULL, $fmid, $now);`,
+      {
+        $id: TypedValues.utf8(familyBookingId),
+        $uid: TypedValues.utf8(userId1),
+        $sid: TypedValues.utf8(firstSessionId),
+        $booker: TypedValues.utf8(userId1),
+        $status: TypedValues.utf8('booked'),
+        $fmid: TypedValues.optional(TypedValues.utf8(familyMemberId1)),
+        $now: TypedValues.uint64(now),
+      }
+    );
+    console.log('Family booking seeded');
   });
 
   console.log('\nSeed complete!');

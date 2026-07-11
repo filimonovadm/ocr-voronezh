@@ -180,6 +180,11 @@ function BookingCard({
               <MapPin className="h-3 w-3" /> {s.venue.name}
             </div>
           )}
+          {booking.familyMemberName && (
+            <div className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-md bg-primary/10 text-primary text-[11px] font-semibold border border-primary/20">
+              Для: {booking.familyMemberName}
+            </div>
+          )}
           {s.trainer && (
             <div className="text-xs text-ink-muted mt-0.5">
               Тренер: <span className="text-ink-dim">{s.trainer.firstName} {s.trainer.lastName}</span>

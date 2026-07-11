@@ -242,14 +242,17 @@ export const bookingsApi = {
 
   async create(
     sessionId: string,
-    guest?: { name: string; phone: string },
+    options?: { guest?: { name: string; phone: string }; familyMemberId?: string },
   ): Promise<Booking> {
+    const guest = options?.guest;
+    const familyMemberId = options?.familyMemberId;
     return withFallback(
       async () =>
         (
           await apiClient.post<Booking>(`/bookings`, {
             session_id: sessionId,
             ...(guest ? { guest_name: guest.name, guest_phone: guest.phone } : {}),
+            ...(familyMemberId ? { family_member_id: familyMemberId } : {}),
           })
         ).data,
       async () => {
@@ -264,6 +267,10 @@ export const bookingsApi = {
           userId: guest ? `guest:${Date.now()}` : MOCK_USER.id,
           status,
           createdAt: new Date().toISOString(),
+          familyMemberId,
+          familyMemberName: familyMemberId
+            ? MOCK_FAMILY.find((f) => f.id === familyMemberId)?.name
+            : undefined,
         };
       },
     );
@@ -379,8 +386,26 @@ export const trainersApi = {
 export const familyApi = {
   async my(): Promise<FamilyMember[]> {
     return withFallback(
-      async () => (await apiClient.get<FamilyMember[]>("/family")).data,
+      async () => {
+        const res = await apiClient.get<{ success: boolean; data: { members: FamilyMember[] } }>("/family");
+        return res.data.data?.members ?? res.data as unknown as FamilyMember[];
+      },
       async () => MOCK_FAMILY,
+    );
+  },
+  async add(payload: { name: string; relationship?: string; birth_year?: number }): Promise<{ id: string }> {
+    return withFallback(
+      async () => (await apiClient.post<{ success: boolean; data: { id: string } }>("/family", payload)).data.data,
+      async () => {
+        await delay(400);
+        return { id: `f-${Date.now()}` };
+      },
+    );
+  },
+  async remove(id: string): Promise<void> {
+    return withFallback(
+      async () => { await apiClient.delete(`/family/${id}`); },
+      async () => { await delay(300); },
     );
   },
 };
