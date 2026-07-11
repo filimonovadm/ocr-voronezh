@@ -99,6 +99,28 @@ jobs:
     outputs:
       previous_revision_id: ${{ steps.deploy.outputs.revision_id }}
     steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # Schema must exist BEFORE the new code goes live: migrations are
+      # additive and idempotent (ALTERs ignore "already exists"), so old
+      # revisions keep working while the new one gets its columns.
+      - name: Run DB migration (test)
+        working-directory: backend
+        env:
+          YDB_ENDPOINT: ${{ secrets.YDB_ENDPOINT }}
+          YDB_DATABASE: ${{ secrets.YDB_DATABASE }}
+          SA_KEY_B64: ${{ secrets.SA_KEY_B64 }}
+        run: |
+          npm ci
+          npm run build
+          node dist/db/migrate.js
+
       - name: Deploy revision to test container
         id: deploy
         run: |
@@ -183,6 +205,27 @@ jobs:
     outputs:
       previous_revision_id: ${{ steps.deploy.outputs.revision_id }}
     steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # Same migrate-before-deploy invariant as in deploy-test, but against
+      # the prod YDB (secrets come from the `production` environment).
+      - name: Run DB migration (prod)
+        working-directory: backend
+        env:
+          YDB_ENDPOINT: ${{ secrets.YDB_ENDPOINT }}
+          YDB_DATABASE: ${{ secrets.YDB_DATABASE }}
+          SA_KEY_B64: ${{ secrets.SA_KEY_B64 }}
+        run: |
+          npm ci
+          npm run build
+          node dist/db/migrate.js
+
       - uses: docker/setup-buildx-action@v3
 
       - name: Download image artifact
