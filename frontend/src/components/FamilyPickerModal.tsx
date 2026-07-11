@@ -19,7 +19,8 @@ export function FamilyPickerModal({ open, members, isPending, onClose, onPick }:
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm"
+      style={{ height: "100dvh" }}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -27,7 +28,8 @@ export function FamilyPickerModal({ open, members, isPending, onClose, onPick }:
       }}
     >
       <div
-        className="bg-surface w-full max-w-sm rounded-2xl p-5 space-y-3 animate-fade-up"
+        className="bg-surface w-full max-w-sm rounded-t-2xl sm:rounded-2xl p-5 space-y-3 animate-fade-up max-h-[85dvh] overflow-y-auto"
+        style={{ paddingBottom: "max(1.25rem, var(--safe-bottom))" }}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
