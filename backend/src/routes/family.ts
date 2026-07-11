@@ -13,7 +13,7 @@ export async function familyRoutes(app: FastifyInstance): Promise<void> {
       `SELECT fm.id, fm.relationship, fm.full_name, fm.birth_year, fm.member_user_id, fm.created_at,
               u.name AS member_name, u.email AS member_email
        FROM family_members AS fm
-       LEFT JOIN users AS u ON u.id = fm.member_user_id AND fm.member_user_id != ""
+       LEFT JOIN users AS u ON u.id = fm.member_user_id
        WHERE fm.owner_user_id = $uid;`,
       { $uid: TypedValues.utf8(request.user.id) }
     );

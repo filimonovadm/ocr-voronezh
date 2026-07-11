@@ -390,7 +390,9 @@ export const familyApi = {
         const res = await apiClient.get<{ success: boolean; data: { members: FamilyMember[] } }>("/family");
         return res.data.data?.members ?? res.data as unknown as FamilyMember[];
       },
-      async () => MOCK_FAMILY,
+      // На реальном API при ошибке возвращаем пустой список, а не мок:
+      // фейковые члены семьи ломают выбор «Кого записать?» при бронировании.
+      async () => (USE_MOCK ? MOCK_FAMILY : []),
     );
   },
   async add(payload: { name: string; relationship?: string; birth_year?: number }): Promise<{ id: string }> {
