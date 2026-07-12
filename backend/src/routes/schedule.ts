@@ -83,7 +83,7 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     const session = rows[0] as Record<string, unknown>;
     if (caller?.id) {
       const bookingRows = await queryRows(driver,
-        `SELECT id FROM bookings WHERE session_id = $sid AND user_id = $uid AND status = 'booked' LIMIT 1;`,
+        `SELECT id FROM bookings WHERE session_id = $sid AND user_id = $uid AND family_member_id IS NULL AND status = 'booked' LIMIT 1;`,
         { $sid: TypedValues.utf8(id), $uid: TypedValues.utf8(caller.id) }
       );
       session.is_user_booked = bookingRows.length > 0;

@@ -93,7 +93,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
       if (dupFam.length) return reply.status(409).send({ success: false, error: 'Already booked' });
     } else if (!isGuest) {
       const existingRows = await queryRows(driver,
-        'SELECT id FROM bookings WHERE session_id = $sid AND user_id = $uid AND status != "cancelled" LIMIT 1;',
+        'SELECT id FROM bookings WHERE session_id = $sid AND user_id = $uid AND family_member_id IS NULL AND status != "cancelled" LIMIT 1;',
         { $sid: TypedValues.utf8(session_id), $uid: TypedValues.utf8(target_user_id) }
       );
       if (existingRows.length) return reply.status(409).send({ success: false, error: 'Already booked' });
