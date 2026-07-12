@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'frontend/**'
+      - 'e2e/**'
+      - 'playwright.config.ts'
       - '.github/workflows/deploy-frontend.yml'
 
 env:

@@ -90,12 +90,18 @@ test.describe('Booking', () => {
     const bookBtn = page.getByRole('button', { name: /^записаться$/i });
     await expect(bookBtn).toBeVisible({ timeout: 10_000 });
 
+    await bookBtn.click();
+    await expect(page.getByText(/кого записать/i)).toBeVisible({ timeout: 10_000 });
+
+    const selfBtn = page.getByRole('button', { name: /себя/i });
+    await expect(selfBtn).toBeVisible({ timeout: 5_000 });
+
     const [bookResponse] = await Promise.all([
       page.waitForResponse(
         r => r.url().includes('/api/bookings') && r.request().method() === 'POST',
         { timeout: 15_000 }
       ),
-      bookBtn.click(),
+      selfBtn.click(),
     ]);
 
     const bookStatus = bookResponse.status();
