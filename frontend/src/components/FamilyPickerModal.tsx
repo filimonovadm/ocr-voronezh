@@ -1,3 +1,5 @@
+import { useNavigate } from "react-router-dom";
+import { Users } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { initials } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth";
@@ -14,6 +16,7 @@ interface Props {
 
 export function FamilyPickerModal({ open, members, isPending, onClose, onPick }: Props) {
   const { user } = useAuthStore();
+  const navigate = useNavigate();
 
   if (!open) return null;
 
@@ -69,6 +72,22 @@ export function FamilyPickerModal({ open, members, isPending, onClose, onPick }:
             );
           })}
         </div>
+        {members.length === 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              navigate("/profile");
+            }}
+            className="w-full flex items-center gap-2.5 rounded-xl border border-dashed border-primary/30 bg-primary/5 px-4 py-3 text-left transition hover:border-primary/50 hover:bg-primary/10"
+          >
+            <Users className="h-4 w-4 text-primary shrink-0" />
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-primary">Добавить члена семьи</div>
+              <div className="text-xs text-ink-muted">Вы можете записывать членов семьи на тренировки</div>
+            </div>
+          </button>
+        )}
         <button onClick={onClose} className="btn-muted w-full">
           Отмена
         </button>

@@ -81,11 +81,7 @@ export function ScheduleSessionCard({ session, delay = 0 }: Props) {
       setGuestModalOpen(true);
       return;
     }
-    if (familyMembers.length > 0) {
-      setFamilyPickerOpen(true);
-      return;
-    }
-    bookMut.mutate(undefined);
+    setFamilyPickerOpen(true);
   };
 
   const spotsTone: "ok" | "low" | "full" = fullyBooked

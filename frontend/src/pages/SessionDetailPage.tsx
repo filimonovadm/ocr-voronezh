@@ -405,8 +405,7 @@ export function SessionDetailPage() {
         <button
           onClick={() => {
             if (!isAuthenticated) { setGuestModalOpen(true); return; }
-            if (familyMembers.length > 0) { setFamilyPickerOpen(true); return; }
-            bookMut.mutate(undefined);
+            setFamilyPickerOpen(true);
           }}
           disabled={bookMut.isPending}
           className="btn-warning w-full"
@@ -418,8 +417,7 @@ export function SessionDetailPage() {
         <button
           onClick={() => {
             if (!isAuthenticated) { setGuestModalOpen(true); return; }
-            if (familyMembers.length > 0) { setFamilyPickerOpen(true); return; }
-            bookMut.mutate(undefined);
+            setFamilyPickerOpen(true);
           }}
           disabled={bookMut.isPending}
           className="btn-success w-full"

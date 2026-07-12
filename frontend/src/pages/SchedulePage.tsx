@@ -762,11 +762,7 @@ function SessionRow({
       setGuestModalOpen(true);
       return;
     }
-    if (familyMembers.length > 0) {
-      setFamilyPickerOpen(true);
-      return;
-    }
-    onBook(session.id);
+    setFamilyPickerOpen(true);
   };
 
   return (
