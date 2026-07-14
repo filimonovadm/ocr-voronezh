@@ -4,6 +4,7 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { CitySelector } from "./CitySelector";
 import { useAuthStore } from "@/store/auth";
 import { cn } from "@/lib/utils";
+import ocrCatLogo from "@/assets/ocr-cat-logo.jpg";
 
 type NavItem = {
   to: string;
@@ -114,7 +115,7 @@ export function TopHeader() {
       <div className="mx-auto w-full max-w-[1440px] flex items-center gap-3 md:gap-6 px-4 md:px-8 h-14 md:h-16">
         <Link to="/schedule" className="flex items-center gap-2 group shrink-0">
           <img
-            src="/ocr-cat-logo.jpg"
+            src={ocrCatLogo}
             alt="OCR Voronezh"
             className="h-12 md:h-14 w-auto object-contain rounded-lg"
           />
