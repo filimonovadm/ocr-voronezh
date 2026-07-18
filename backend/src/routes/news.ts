@@ -15,16 +15,27 @@ type SyncResult =
 
 async function runTelegramSync(): Promise<SyncResult> {
   const url = `https://t.me/s/${TG_CHANNEL}`;
-  let html: string;
+  let html = '';
+  let lastErr: unknown;
 
-  try {
-    const res = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; HeroLeague/1.0)' },
-      redirect: 'follow',
-    });
-    html = await res.text();
-  } catch (e) {
-    return { ok: false, status: 502, error: `Failed to fetch Telegram: ${(e as Error).message}` };
+  // Retry: t.me intermittently drops the first fetch on a cold container.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; HeroLeague/1.0)' },
+        redirect: 'follow',
+      });
+      html = await res.text();
+      lastErr = undefined;
+      break;
+    } catch (e) {
+      lastErr = e;
+      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+    }
+  }
+
+  if (lastErr) {
+    return { ok: false, status: 502, error: `Failed to fetch Telegram: ${(lastErr as Error).message}` };
   }
 
   if (!html.includes('tgme_widget_message_wrap')) {
@@ -60,7 +71,7 @@ async function runTelegramSync(): Promise<SyncResult> {
         $body: TypedValues.utf8(post.text),
         $image_url: optStr(post.image_url ?? undefined),
         $type: TypedValues.utf8('news'),
-        $city: optStr('Воронеж'),
+        $city: optStr(''),
         $pub: TypedValues.uint64(post.published_at),
         $now: TypedValues.uint64(Date.now()),
         $source_id: TypedValues.utf8(sourceId),
