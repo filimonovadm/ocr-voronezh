@@ -39,9 +39,9 @@ export function NewsPage() {
     <div className="page-pad">
       <div className="mb-4 animate-fade-up flex items-start justify-between">
         <div>
-          <div className="section-label mb-1">Жизнь клуба</div>
+          <div className="section-label mb-1">Соревнования</div>
           <h1 className="h-display text-display-md text-ink leading-[0.95]">
-            НО<span className="text-primary">ВО</span>СТИ
+            ГОНКА <span className="text-primary">ТИТАНОВ</span>
           </h1>
         </div>
         {isTrainerOrAdmin && (

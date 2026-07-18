@@ -16,7 +16,7 @@ type NavItem = {
 const USER_NAV: NavItem[] = [
   { to: "/schedule", label: "Расписание", icon: Calendar },
   { to: "/trainers", label: "Тренеры", icon: Users },
-  { to: "/news", label: "Новости", icon: Newspaper },
+  { to: "/news", label: "Гонка Титанов", icon: Newspaper },
 ];
 
 const ADMIN_NAV: NavItem[] = [

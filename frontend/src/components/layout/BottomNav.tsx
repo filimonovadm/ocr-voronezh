@@ -6,7 +6,7 @@ import { useAuthStore } from "@/store/auth";
 const ITEMS = [
   { to: "/schedule", label: "Расписание", icon: Calendar },
   { to: "/trainers", label: "Тренеры", icon: Users },
-  { to: "/news", label: "Новости", icon: Newspaper },
+  { to: "/news", label: "Гонка Титанов", icon: Newspaper },
   { to: "/profile", label: "Профиль", icon: UserIcon },
 ];
 
