@@ -1,4 +1,4 @@
-import { Calendar, Newspaper, User as UserIcon, Users, CheckSquare } from "lucide-react";
+import { Calendar, Newspaper, User as UserIcon, Users } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth";
@@ -6,7 +6,6 @@ import { useAuthStore } from "@/store/auth";
 const ITEMS = [
   { to: "/schedule", label: "Расписание", icon: Calendar },
   { to: "/trainers", label: "Тренеры", icon: Users },
-  { to: "/my-bookings", label: "Записи", icon: CheckSquare },
   { to: "/news", label: "Новости", icon: Newspaper },
   { to: "/profile", label: "Профиль", icon: UserIcon },
 ];
@@ -19,7 +18,7 @@ export function BottomNav() {
 
   return (
     <nav className="sticky bottom-0 left-0 right-0 z-40 bg-bg/90 backdrop-blur-xl border-t border-surface-border md:hidden">
-      <div className="grid grid-cols-5 gap-0 px-1 pt-2">
+      <div className="grid grid-cols-4 gap-0 px-1 pt-2">
         {ITEMS.map((it) => (
           <NavLink
             key={it.to}

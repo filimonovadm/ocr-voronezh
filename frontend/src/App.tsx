@@ -13,7 +13,6 @@ const TrainersPage = lazy(() => import("@/pages/TrainersPage").then((m) => ({ de
 const TrainerProfilePage = lazy(() =>
   import("@/pages/TrainerProfilePage").then((m) => ({ default: m.TrainerProfilePage })),
 );
-const MyBookingsPage = lazy(() => import("@/pages/MyBookingsPage").then((m) => ({ default: m.MyBookingsPage })));
 const ProfilePage = lazy(() => import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 const NewsPage = lazy(() => import("@/pages/NewsPage").then((m) => ({ default: m.NewsPage })));
 const NewsDetailPage = lazy(() => import("@/pages/NewsDetailPage").then((m) => ({ default: m.NewsDetailPage })));
@@ -167,14 +166,6 @@ export function App() {
             }
           />
           <Route path="news/:id" element={<NewsDetailPage />} />
-          <Route
-            path="my-bookings"
-            element={
-              <RequireAuth>
-                <MyBookingsPage />
-              </RequireAuth>
-            }
-          />
           <Route
             path="profile"
             element={

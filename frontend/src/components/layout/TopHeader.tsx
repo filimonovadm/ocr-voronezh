@@ -1,4 +1,4 @@
-import { Bell, Calendar, CheckSquare, LogIn, Newspaper, User, Users } from "lucide-react";
+import { Bell, Calendar, LogIn, Newspaper, User, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { CitySelector } from "./CitySelector";
@@ -74,14 +74,6 @@ function ProfileDropdown() {
 
       {open && (
         <div className="absolute right-0 top-full mt-2 w-52 rounded-2xl bg-surface-card border border-surface-border shadow-card z-50 animate-scale-in overflow-hidden">
-          <Link
-            to="/my-bookings"
-            onClick={() => setOpen(false)}
-            className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-surface-hover transition"
-          >
-            <CheckSquare className="h-4 w-4 text-ink-dim" />
-            <span className="font-semibold text-ink">Записи</span>
-          </Link>
           <Link
             to="/profile"
             onClick={() => setOpen(false)}
