@@ -151,6 +151,8 @@ jobs:
             --environment SA_KEY_B64=${{ secrets.SA_KEY_B64 }} \
             --environment NODE_ENV=production \
             --environment FRONTEND_URL=${{ env.TEST_FRONTEND_URL }} \
+            --environment TG_CHANNEL=${{ secrets.TG_CHANNEL }} \
+            --environment INGEST_SECRET=${{ secrets.INGEST_SECRET }} \
             --environment GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
             --environment GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }} \
             --environment YANDEX_CLIENT_ID=${{ secrets.YANDEX_CLIENT_ID }} \
@@ -290,6 +292,8 @@ jobs:
             --environment NODE_ENV=production \
             --environment FRONTEND_URL=${{ env.PROD_FRONTEND_URL }} \
             --environment BACKEND_URL=${{ env.PROD_BACKEND_URL }} \
+            --environment TG_CHANNEL=${{ secrets.TG_CHANNEL }} \
+            --environment INGEST_SECRET=${{ secrets.INGEST_SECRET }} \
             --environment GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} \
             --environment GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }} \
             --environment YANDEX_CLIENT_ID=${{ secrets.YANDEX_CLIENT_ID }} \

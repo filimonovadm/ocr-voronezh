@@ -142,6 +142,14 @@ function NewsCard({ item, delay }: { item: NewsItem; delay: number }) {
           </h3>
           <p className="text-xs text-ink-dim line-clamp-2 leading-relaxed">{stripMarkdown(item.body)}</p>
         </div>
+        {item.imageUrl && (
+          <img
+            src={item.imageUrl}
+            alt=""
+            loading="lazy"
+            className="h-16 w-16 rounded-xl object-cover shrink-0"
+          />
+        )}
       </div>
     </Link>
   );

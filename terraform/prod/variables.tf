@@ -27,6 +27,12 @@ variable "jwt_secret" {
   sensitive   = true
 }
 
+variable "ingest_secret" {
+  description = "Shared secret validated by /api/news/sync/internal; sent as the timer trigger payload"
+  type        = string
+  sensitive   = true
+}
+
 variable "sa_key_b64" {
   description = "Base64-encoded SA key JSON passed to the backend container for YDB access"
   type        = string

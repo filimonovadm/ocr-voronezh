@@ -7,6 +7,70 @@ import { queryRows, execQuery } from '../db/helpers';
 import { optStr } from '../db/params';
 
 const TG_CHANNEL = process.env.TG_CHANNEL || 'heroleaguetraining_vrn';
+const INGEST_SECRET = process.env.INGEST_SECRET || '';
+
+type SyncResult =
+  | { ok: true; synced: number; total: number }
+  | { ok: false; status: number; error: string };
+
+async function runTelegramSync(): Promise<SyncResult> {
+  const url = `https://t.me/s/${TG_CHANNEL}`;
+  let html: string;
+
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; HeroLeague/1.0)' },
+      redirect: 'follow',
+    });
+    html = await res.text();
+  } catch (e) {
+    return { ok: false, status: 502, error: `Failed to fetch Telegram: ${(e as Error).message}` };
+  }
+
+  if (!html.includes('tgme_widget_message_wrap')) {
+    return {
+      ok: false,
+      status: 422,
+      error: 'Telegram web preview is disabled for this channel. Enable "Public Preview" in channel settings, or provide TG_API_ID/TG_API_HASH/TG_SESSION env vars for MTProto access.',
+    };
+  }
+
+  const posts = parseTelegramPosts(html);
+  if (!posts.length) {
+    return { ok: true, synced: 0, total: 0 };
+  }
+
+  const driver = await getDriver();
+  const existing = await queryRows(driver, 'SELECT source_id FROM news WHERE source_id IS NOT NULL;');
+  const existingIds = new Set(existing.map((r) => String(r.source_id)));
+
+  let synced = 0;
+  for (const post of posts) {
+    const sourceId = `tg:${post.tg_id}`;
+    if (existingIds.has(sourceId)) continue;
+
+    const firstLine = post.text.split('\n')[0].slice(0, 100);
+    const id = uuidv4();
+    await execQuery(driver,
+      `UPSERT INTO news (id, title, body, image_url, type, city, published_at, created_at, source_id)
+       VALUES ($id, $title, $body, $image_url, $type, $city, $pub, $now, $source_id);`,
+      {
+        $id: TypedValues.utf8(id),
+        $title: TypedValues.utf8(firstLine),
+        $body: TypedValues.utf8(post.text),
+        $image_url: optStr(post.image_url ?? undefined),
+        $type: TypedValues.utf8('news'),
+        $city: optStr('Воронеж'),
+        $pub: TypedValues.uint64(post.published_at),
+        $now: TypedValues.uint64(Date.now()),
+        $source_id: TypedValues.utf8(sourceId),
+      }
+    );
+    synced++;
+  }
+
+  return { ok: true, synced, total: posts.length };
+}
 
 function parseTelegramPosts(html: string): Array<{
   tg_id: string;
@@ -150,60 +214,31 @@ export async function newsRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/sync/telegram', { preHandler: requireAdmin }, async (_request, reply) => {
-    const url = `https://t.me/s/${TG_CHANNEL}`;
-    let html: string;
+    const result = await runTelegramSync();
+    if (!result.ok) {
+      return reply.status(result.status).send({ success: false, error: result.error });
+    }
+    return reply.send({ success: true, data: { synced: result.synced, total: result.total } });
+  });
 
-    try {
-      const res = await fetch(url, {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; HeroLeague/1.0)' },
-        redirect: 'follow',
-      });
-      html = await res.text();
-    } catch (e) {
-      return reply.status(502).send({ success: false, error: `Failed to fetch Telegram: ${(e as Error).message}` });
+  // No JWT: a YC Timer trigger calls this but cannot send custom headers, so the shared
+  // secret is accepted from X-Ingest-Secret or the timer body (messages[0].details.payload).
+  app.post('/sync/internal', async (request, reply) => {
+    if (!INGEST_SECRET) {
+      return reply.status(503).send({ success: false, error: 'Internal sync is not configured' });
+    }
+    const header = request.headers['x-ingest-secret'];
+    const body = request.body as { messages?: Array<{ details?: { payload?: string } }> } | undefined;
+    const payload = body?.messages?.[0]?.details?.payload;
+    const provided = typeof header === 'string' ? header : typeof payload === 'string' ? payload : undefined;
+    if (provided !== INGEST_SECRET) {
+      return reply.status(401).send({ success: false, error: 'Unauthorized' });
     }
 
-    if (!html.includes('tgme_widget_message_wrap')) {
-      return reply.status(422).send({
-        success: false,
-        error: 'Telegram web preview is disabled for this channel. Enable "Public Preview" in channel settings, or provide TG_API_ID/TG_API_HASH/TG_SESSION env vars for MTProto access.',
-      });
+    const result = await runTelegramSync();
+    if (!result.ok) {
+      return reply.status(result.status).send({ success: false, error: result.error });
     }
-
-    const posts = parseTelegramPosts(html);
-    if (!posts.length) {
-      return reply.send({ success: true, data: { synced: 0, message: 'No text posts found' } });
-    }
-
-    const driver = await getDriver();
-    const existing = await queryRows(driver, 'SELECT source_id FROM news WHERE source_id IS NOT NULL;');
-    const existingIds = new Set(existing.map((r) => String(r.source_id)));
-
-    let synced = 0;
-    for (const post of posts) {
-      const sourceId = `tg:${post.tg_id}`;
-      if (existingIds.has(sourceId)) continue;
-
-      const firstLine = post.text.split('\n')[0].slice(0, 100);
-      const id = uuidv4();
-      await execQuery(driver,
-        `UPSERT INTO news (id, title, body, image_url, type, city, published_at, created_at, source_id)
-         VALUES ($id, $title, $body, $image_url, $type, $city, $pub, $now, $source_id);`,
-        {
-          $id: TypedValues.utf8(id),
-          $title: TypedValues.utf8(firstLine),
-          $body: TypedValues.utf8(post.text),
-          $image_url: optStr(post.image_url ?? undefined),
-          $type: TypedValues.utf8('news'),
-          $city: optStr('Воронеж'),
-          $pub: TypedValues.uint64(post.published_at),
-          $now: TypedValues.uint64(Date.now()),
-          $source_id: TypedValues.utf8(sourceId),
-        }
-      );
-      synced++;
-    }
-
-    return reply.send({ success: true, data: { synced, total: posts.length } });
+    return reply.send({ success: true, data: { synced: result.synced, total: result.total } });
   });
 }

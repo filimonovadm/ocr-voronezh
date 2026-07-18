@@ -121,6 +121,7 @@ function normalizeNewsItem(n: Record<string, unknown>): Record<string, unknown> 
     publishedAt,
     cityId: n.city ?? n.cityId ?? undefined,
     authorId: n.author_id ?? n.authorId ?? undefined,
+    imageUrl: n.image_url ?? n.imageUrl ?? undefined,
   };
 }
 

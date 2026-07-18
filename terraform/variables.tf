@@ -17,6 +17,12 @@ variable "jwt_secret" {
   sensitive   = true
 }
 
+variable "ingest_secret" {
+  description = "Shared secret validated by /api/news/sync/internal; sent as the timer trigger payload"
+  type        = string
+  sensitive   = true
+}
+
 variable "google_client_id" {
   description = "Google OAuth client ID"
   type        = string
