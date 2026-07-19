@@ -183,6 +183,7 @@ jobs:
     name: Await Prod Approval
     runs-on: ubuntu-latest
     needs: smoke-test
+    timeout-minutes: 1440
     permissions:
       issues: write
     steps:
@@ -197,7 +198,6 @@ jobs:
             Test deploy succeeded. Approve to deploy the backend to PROD
             (eminov / api.ocr-voronezh.ru). Comment "approved" to proceed or
             "denied" to cancel.
-          timeout-minutes: 1440
 
   deploy-prod:
     name: Deploy to Prod (eminov)
