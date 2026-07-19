@@ -69,7 +69,7 @@ async function runTelegramSync(): Promise<SyncResult> {
         $id: TypedValues.utf8(id),
         $title: TypedValues.utf8(firstLine),
         $body: TypedValues.utf8(post.text),
-        $image_url: optStr(post.image_url ?? undefined),
+        $image_url: optStr(undefined),
         $type: TypedValues.utf8('news'),
         $city: optStr(''),
         $pub: TypedValues.uint64(post.published_at),
