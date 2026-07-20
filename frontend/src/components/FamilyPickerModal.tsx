@@ -35,10 +35,7 @@ export function FamilyPickerModal({ open, members, isPending, onClose, onPick }:
       <div
         className="bg-surface w-full max-w-sm rounded-t-2xl sm:rounded-2xl p-5 space-y-3 animate-fade-up max-h-[85dvh] overflow-y-auto"
         style={{ paddingBottom: "max(1.25rem, var(--safe-bottom))" }}
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-        }}
+        onClick={(e) => e.stopPropagation()}
       >
         <h3 className="h-display text-lg text-ink">Кого записать?</h3>
         <label className="flex items-start gap-2.5 cursor-pointer">

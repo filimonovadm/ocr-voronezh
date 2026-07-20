@@ -93,8 +93,13 @@ test.describe('Booking', () => {
     await bookBtn.click();
     await expect(page.getByText(/кого записать/i)).toBeVisible({ timeout: 10_000 });
 
+    const rulesCheckbox = page.getByRole('checkbox');
+    await expect(rulesCheckbox).toBeVisible({ timeout: 5_000 });
+    await rulesCheckbox.check();
+
     const selfBtn = page.getByRole('button', { name: /себя/i });
     await expect(selfBtn).toBeVisible({ timeout: 5_000 });
+    await expect(selfBtn).toBeEnabled({ timeout: 5_000 });
 
     const [bookResponse] = await Promise.all([
       page.waitForResponse(
