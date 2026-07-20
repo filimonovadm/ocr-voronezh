@@ -8,8 +8,6 @@ import {
   RefreshCw,
   Shield,
   Trash2,
-  Wallet,
-  Sparkles,
   X,
   CheckCircle2,
   Clock3,
@@ -23,7 +21,6 @@ import { familyApi, bookingsApi } from "@/api/endpoints";
 import type { Booking } from "@/types";
 import {
   cn,
-  formatRub,
   initials,
   DIFFICULTY_COLOR,
   SESSION_TYPE_EMOJI,
@@ -87,12 +84,7 @@ export function ProfilePage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 mb-4 animate-fade-up" style={{ animationDelay: "60ms" }}>
-        <BalanceCard label="Баланс" value={formatRub(user.balance)} icon={Wallet} />
-        <BalanceCard label="Бонусы" value={user.bonusBalance + " ★"} icon={Sparkles} accent />
-      </div>
-
-      <div className="relative overflow-hidden card-surface p-5 mb-4 animate-fade-up" style={{ animationDelay: "100ms" }}>
+      <div className="relative overflow-hidden card-surface p-5 mb-4 animate-fade-up" style={{ animationDelay: "60ms" }}>
         <div
           aria-hidden
           className="absolute -top-16 -left-16 h-44 w-44 rounded-full blur-3xl opacity-30 bg-gradient-primary"
@@ -285,33 +277,6 @@ function AddFamilyModal({ onClose, onSuccess }: { onClose: () => void; onSuccess
           </button>
         </form>
       </div>
-    </div>
-  );
-}
-
-function BalanceCard({
-  label,
-  value,
-  icon: Icon,
-  accent,
-}: {
-  label: string;
-  value: string;
-  icon: typeof Wallet;
-  accent?: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "relative overflow-hidden rounded-2xl p-4 border",
-        accent
-          ? "bg-gradient-to-br from-primary/25 via-primary/5 to-transparent border-primary/40"
-          : "card-surface",
-      )}
-    >
-      <Icon className={cn("h-5 w-5 mb-3", accent ? "text-primary" : "text-ink-dim")} />
-      <div className="section-label mb-1">{label}</div>
-      <div className="h-display text-xl text-ink">{value}</div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { Bell, Calendar, LogIn, Newspaper, User, Users } from "lucide-react";
+import { Bell, Calendar, Info, LogIn, Newspaper, User, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { CitySelector } from "./CitySelector";
@@ -17,6 +17,7 @@ const USER_NAV: NavItem[] = [
   { to: "/schedule", label: "Расписание", icon: Calendar },
   { to: "/trainers", label: "Тренеры", icon: Users },
   { to: "/news", label: "Гонка Титанов", icon: Newspaper },
+  { to: "/info", label: "Инфо", icon: Info },
 ];
 
 const ADMIN_NAV: NavItem[] = [

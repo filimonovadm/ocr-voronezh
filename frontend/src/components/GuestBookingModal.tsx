@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { Modal } from "@/components/ui/Modal";
 
 interface GuestBookingData {
@@ -16,6 +17,7 @@ interface Props {
 export function GuestBookingModal({ open, onClose, onConfirm, isPending }: Props) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [rulesAccepted, setRulesAccepted] = useState(false);
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
@@ -41,6 +43,7 @@ export function GuestBookingModal({ open, onClose, onConfirm, isPending }: Props
     if (isPending) return;
     setName("");
     setPhone("");
+    setRulesAccepted(false);
     onClose();
   };
 
@@ -77,9 +80,28 @@ export function GuestBookingModal({ open, onClose, onConfirm, isPending }: Props
             className="w-full bg-surface-hover border border-surface-border rounded-xl px-4 py-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary transition"
           />
         </div>
+        <label className="flex items-start gap-2.5 mt-1 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={rulesAccepted}
+            onChange={(e) => setRulesAccepted(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-surface-border accent-primary shrink-0"
+          />
+          <span className="text-xs text-ink-dim leading-relaxed">
+            С{" "}
+            <Link
+              to="/rules"
+              className="text-primary underline underline-offset-2 hover:brightness-110"
+              onClick={(e) => e.stopPropagation()}
+            >
+              правилами посещения
+            </Link>{" "}
+            ознакомлен(а)
+          </span>
+        </label>
         <button
           type="submit"
-          disabled={isPending || !name.trim() || !phone.trim()}
+          disabled={isPending || !name.trim() || !phone.trim() || !rulesAccepted}
           className="btn-success w-full mt-2"
         >
           {isPending ? "Отправляем..." : "Записаться"}

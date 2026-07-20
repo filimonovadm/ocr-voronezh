@@ -1,4 +1,5 @@
-import { useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { Users } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { initials } from "@/lib/utils";
@@ -17,6 +18,7 @@ interface Props {
 export function FamilyPickerModal({ open, members, isPending, onClose, onPick }: Props) {
   const { user } = useAuthStore();
   const navigate = useNavigate();
+  const [rulesAccepted, setRulesAccepted] = useState(false);
 
   if (!open) return null;
 
@@ -39,11 +41,30 @@ export function FamilyPickerModal({ open, members, isPending, onClose, onPick }:
         }}
       >
         <h3 className="h-display text-lg text-ink">Кого записать?</h3>
+        <label className="flex items-start gap-2.5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={rulesAccepted}
+            onChange={(e) => setRulesAccepted(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-surface-border accent-primary shrink-0"
+          />
+          <span className="text-xs text-ink-dim leading-relaxed">
+            С{" "}
+            <Link
+              to="/rules"
+              className="text-primary underline underline-offset-2 hover:brightness-110"
+              onClick={(e) => e.stopPropagation()}
+            >
+              правилами посещения
+            </Link>{" "}
+            ознакомлен(а)
+          </span>
+        </label>
         <div className="space-y-2">
           <button
             onClick={() => onPick(undefined)}
-            disabled={isPending}
-            className="w-full text-left card-surface p-3 rounded-xl hover:border-primary/30 transition flex items-center gap-3"
+            disabled={isPending || !rulesAccepted}
+            className="w-full text-left card-surface p-3 rounded-xl hover:border-primary/30 transition flex items-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <div className="h-9 w-9 rounded-full bg-gradient-primary flex items-center justify-center text-xs font-bold text-white">
               {initials(user?.firstName, user?.lastName)}
@@ -58,8 +79,8 @@ export function FamilyPickerModal({ open, members, isPending, onClose, onPick }:
               <button
                 key={m.id}
                 onClick={() => onPick(m.id)}
-                disabled={isPending}
-                className="w-full text-left card-surface p-3 rounded-xl hover:border-primary/30 transition flex items-center gap-3"
+                disabled={isPending || !rulesAccepted}
+                className="w-full text-left card-surface p-3 rounded-xl hover:border-primary/30 transition flex items-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Avatar firstName={first} lastName={last} size={36} />
                 <div className="flex-1 min-w-0">

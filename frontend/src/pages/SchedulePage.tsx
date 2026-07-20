@@ -3,11 +3,13 @@ import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import {
+  BookOpen,
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
   Clock,
   MapPin,
+  MessageCircle,
   RefreshCw,
   Users,
 } from "lucide-react";
@@ -379,6 +381,34 @@ export function SchedulePage() {
           {selectedDayLabel}
         </div>
       </header>
+
+      <div className="relative overflow-hidden rounded-2xl border border-primary/40 bg-gradient-to-r from-primary/20 via-primary/5 to-transparent p-4 mb-4 animate-fade-up" style={{ animationDelay: "40ms" }}>
+        <div className="relative">
+          <div className="h-display text-lg md:text-xl text-ink leading-tight">
+            Первая тренировка — <span className="text-primary">бесплатно</span>
+          </div>
+          <p className="text-xs text-ink-dim mt-1">Запишись через расписание и приходи</p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 mb-4 animate-fade-up" style={{ animationDelay: "60ms" }}>
+        <a
+          href="https://vk.ru/heroleaguetraining_vrn"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-raised border border-surface-border text-xs font-bold uppercase tracking-wider text-ink-dim hover:bg-surface-hover hover:text-ink transition"
+        >
+          <MessageCircle className="h-3.5 w-3.5" />
+          Чат VK
+        </a>
+        <Link
+          to="/rules"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-raised border border-surface-border text-xs font-bold uppercase tracking-wider text-ink-dim hover:bg-surface-hover hover:text-ink transition"
+        >
+          <BookOpen className="h-3.5 w-3.5" />
+          Правила посещения
+        </Link>
+      </div>
 
       <div className="-mx-6 md:-mx-8 px-6 md:px-8 pt-3 pb-4 mb-4 bg-bg/85 backdrop-blur-xl border-b border-surface-border/60">
         <div className="flex items-center justify-between gap-3 mb-3">
@@ -858,6 +888,11 @@ function SessionRow({
               </div>
             ) : null}
           </div>
+          {session.venue?.name && /лайтфит|lightfit/i.test(session.venue.name) && (
+            <div className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-warning/10 text-warning text-[11px] font-semibold border border-warning/20">
+              Вход оплачивается отдельно — 200 ₽
+            </div>
+          )}
         </div>
 
         <div className="flex md:flex-col items-center md:items-end justify-between md:justify-center gap-3 md:gap-2.5 md:w-44 shrink-0 md:border-l md:border-surface-border md:pl-5 pt-3 md:pt-0 border-t md:border-t-0 border-surface-border">
