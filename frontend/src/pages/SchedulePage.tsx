@@ -17,7 +17,7 @@ import { apiClient } from "@/api/client";
 import { bookingsApi, familyApi, sessionsApi } from "@/api/endpoints";
 import { useAuthStore, useIsTrainerOrAdmin } from "@/store/auth";
 import { useCityStore } from "@/store/city";
-import type { Booking, Difficulty, SessionType, TrainingSession } from "@/types";
+import type { Booking, TrainingSession } from "@/types";
 import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -56,24 +56,6 @@ const RU_MONTH_NOM = [
 type ViewMode = "month" | "week";
 
 const USE_MOCK = (import.meta.env.VITE_USE_MOCK || "true") !== "false";
-
-const TYPE_CHIPS: Array<{ value: SessionType | "all"; label: string }> = [
-  { value: "all", label: "Все" },
-  { value: "running", label: "Бег" },
-  { value: "functional", label: "Функционал" },
-  { value: "ocr", label: "OCR" },
-  { value: "strength", label: "Сила" },
-  { value: "yoga", label: "Йога" },
-  { value: "stretching", label: "Стретч" },
-  { value: "trail", label: "Трейл" },
-];
-
-const DIFF_CHIPS: Array<{ value: Difficulty | "all"; label: string }> = [
-  { value: "all", label: "Любая" },
-  { value: "light", label: "Лёгкая" },
-  { value: "medium", label: "Средняя" },
-  { value: "hard", label: "Тяжёлая" },
-];
 
 function startOfLocalDay(d: Date): Date {
   const x = new Date(d);
@@ -203,8 +185,6 @@ export function SchedulePage() {
   const [weekAnchor, setWeekAnchor] = useState<Date>(today);
   const [monthAnchor, setMonthAnchor] = useState<Date>(() => startOfMonth(today));
   const [viewMode, setViewMode] = useState<ViewMode>("week");
-  const [typeFilter, setTypeFilter] = useState<SessionType | "all">("all");
-  const [diffFilter, setDiffFilter] = useState<Difficulty | "all">("all");
 
   const weekDays = useMemo(() => buildWeek(weekAnchor), [weekAnchor]);
   const monthGrid = useMemo(() => buildMonthGrid(monthAnchor), [monthAnchor]);
@@ -212,10 +192,10 @@ export function SchedulePage() {
   const queryFilters = useMemo(
     () => ({
       cityId: cityId === "all" ? undefined : (cityName ?? cityId),
-      type: typeFilter,
-      difficulty: diffFilter,
+      type: "all" as const,
+      difficulty: "all" as const,
     }),
-    [cityId, cityName, typeFilter, diffFilter],
+    [cityId, cityName],
   );
 
   const {
@@ -342,8 +322,6 @@ export function SchedulePage() {
       }),
     [selectedDate],
   );
-
-  const filtersActive = typeFilter !== "all" || diffFilter !== "all";
 
   return (
     <div className="page-pad max-w-5xl mx-auto">
@@ -625,21 +603,6 @@ export function SchedulePage() {
         )}
       </div>
 
-      <div className="space-y-2 mb-5">
-        <FilterRow
-          label="Тип"
-          items={TYPE_CHIPS}
-          value={typeFilter}
-          onChange={setTypeFilter}
-        />
-        <FilterRow
-          label="Сложность"
-          items={DIFF_CHIPS}
-          value={diffFilter}
-          onChange={setDiffFilter}
-        />
-      </div>
-
       {isLoading ? (
         <SessionSkeletons />
       ) : isError ? (
@@ -662,25 +625,7 @@ export function SchedulePage() {
         <EmptyState
           icon={CalendarIcon}
           title="Нет тренировок на этот день"
-          description={
-            filtersActive
-              ? "Сбрось фильтры — возможно, тренировки есть."
-              : "Выбери другой день или загляни позже."
-          }
-          action={
-            filtersActive ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setTypeFilter("all");
-                  setDiffFilter("all");
-                }}
-                className="btn-ghost text-sm py-2.5 px-5"
-              >
-                Сбросить фильтры
-              </button>
-            ) : null
-          }
+          description="Выбери другой день или загляни позже."
         />
       ) : (
         <div className="space-y-3">
@@ -706,46 +651,6 @@ export function SchedulePage() {
           +
         </button>
       )}
-    </div>
-  );
-}
-
-interface FilterRowProps<T extends string> {
-  label: string;
-  items: Array<{ value: T; label: string }>;
-  value: T;
-  onChange: (v: T) => void;
-}
-
-function FilterRow<T extends string>({
-  label,
-  items,
-  value,
-  onChange,
-}: FilterRowProps<T>) {
-  return (
-    <div className="flex items-center gap-3 -mx-6 md:mx-0 px-6 md:px-0">
-      <span className="section-label shrink-0 hidden md:inline-block w-24">
-        {label}
-      </span>
-      <div className="flex gap-1.5 overflow-x-auto hide-scrollbar md:flex-wrap md:overflow-visible py-0.5">
-        {items.map((item) => (
-          <button
-            key={item.value}
-            type="button"
-            onClick={() => onChange(item.value)}
-            className={cn(
-              "px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-[0.12em] border whitespace-nowrap transition active:scale-95",
-              value === item.value
-                ? "bg-primary border-primary text-white shadow-glow-sm"
-                : "bg-surface-raised border-surface-border text-ink-dim hover:bg-surface-hover hover:text-ink",
-            )}
-            aria-pressed={value === item.value}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
