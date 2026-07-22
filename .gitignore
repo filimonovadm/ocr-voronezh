@@ -83,3 +83,6 @@ playwright-report/
 # AI agent artifacts
 .claude/
 CLAUDE.md
+
+# YC support ticket (local notes)
+YC-SUPPORT-TICKET.md
