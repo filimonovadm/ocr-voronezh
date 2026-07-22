@@ -4,6 +4,9 @@ export function cn(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }
 
+/** Default avatar shown for trainers without a custom photo (OCR Voronezh logo). */
+export const TRAINER_AVATAR_FALLBACK = "/trainer-avatar.jpg";
+
 export function stripMarkdown(text: string) {
   return text
     .replace(/```[\s\S]*?```/g, " ")

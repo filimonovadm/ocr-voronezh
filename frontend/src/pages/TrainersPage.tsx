@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { Users, Search } from "lucide-react";
 import { trainersApi } from "@/api/endpoints";
 import { useCityStore } from "@/store/city";
-import { SESSION_TYPE_LABEL } from "@/lib/utils";
+import { SESSION_TYPE_LABEL, TRAINER_AVATAR_FALLBACK } from "@/lib/utils";
 import { Avatar } from "@/components/ui/Avatar";
 import { StarRating } from "@/components/ui/StarRating";
 import { SkeletonCard } from "@/components/ui/Skeleton";
@@ -82,6 +82,7 @@ export function TrainersPage() {
                 <Avatar
                   firstName={t.firstName}
                   lastName={t.lastName}
+                  src={t.avatarUrl || TRAINER_AVATAR_FALLBACK}
                   size={64}
                   className="mb-3"
                 />

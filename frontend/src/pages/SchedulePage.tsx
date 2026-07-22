@@ -33,6 +33,7 @@ import {
   isBookingOpen,
   isSessionPast,
   ruMonthFull,
+  TRAINER_AVATAR_FALLBACK,
 } from "@/lib/utils";
 
 const MSK_TZ = "Europe/Moscow";
@@ -776,7 +777,7 @@ function SessionRow({
                 <Avatar
                   firstName={session.trainer.firstName}
                   lastName={session.trainer.lastName}
-                  src={session.trainer.avatarUrl}
+                  src={session.trainer.avatarUrl || TRAINER_AVATAR_FALLBACK}
                   size={22}
                 />
                 <span className="truncate">

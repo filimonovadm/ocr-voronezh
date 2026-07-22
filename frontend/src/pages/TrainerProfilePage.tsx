@@ -2,7 +2,7 @@ import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Award, MapPin, MessageCircle } from "lucide-react";
 import { trainersApi } from "@/api/endpoints";
-import { SESSION_TYPE_LABEL } from "@/lib/utils";
+import { SESSION_TYPE_LABEL, TRAINER_AVATAR_FALLBACK } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Avatar } from "@/components/ui/Avatar";
 import { StarRating } from "@/components/ui/StarRating";
@@ -60,7 +60,7 @@ export function TrainerProfilePage() {
           className="absolute -top-20 -right-16 h-56 w-56 rounded-full blur-3xl opacity-40 bg-gradient-primary"
         />
         <div className="relative flex items-start gap-4">
-          <Avatar firstName={trainer.firstName} lastName={trainer.lastName} size={84} />
+          <Avatar firstName={trainer.firstName} lastName={trainer.lastName} src={trainer.avatarUrl || TRAINER_AVATAR_FALLBACK} size={84} />
           <div className="flex-1 min-w-0">
             <div className="h-display text-2xl text-ink leading-tight">
               {trainer.firstName}
