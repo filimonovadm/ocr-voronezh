@@ -118,7 +118,7 @@ export const sessionsApi = {
   async list(filters: ScheduleFilters = {}): Promise<TrainingSession[]> {
     return withFallback(
       async () => {
-        const params: Record<string, string> = {};
+        const params: Record<string, string> = { limit: "500" };
         if (filters.cityId && filters.cityId !== "all") params.city = filters.cityId;
         if (filters.type && filters.type !== "all") params.type = filters.type;
         if (filters.difficulty && filters.difficulty !== "all") params.difficulty = filters.difficulty;
