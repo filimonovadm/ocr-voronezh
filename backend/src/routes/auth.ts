@@ -86,8 +86,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       }
     );
 
-    const token = app.jwt.sign({ id, email: email || phone, role: 'user' }, { expiresIn: '7d' });
-    return reply.status(201).send({ success: true, data: { token, user: { id, email, phone, name, city, role: 'user' } } });
+    const token = app.jwt.sign({ id, email: email || phone, role: 'athlete' }, { expiresIn: '7d' });
+    return reply.status(201).send({ success: true, data: { token, user: { id, email, phone, name, city, role: 'athlete' } } });
   });
 
   app.post('/login', loginOpts, async (request, reply) => {

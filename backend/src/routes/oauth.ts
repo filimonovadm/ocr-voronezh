@@ -48,7 +48,7 @@ async function findOrCreateOAuthUser(
   }
 
   const userId = uuidv4();
-  const userRole = 'user';
+  const userRole = 'athlete';
   const now = Date.now();
   await execQuery(driver,
     `UPSERT INTO users (id, email, phone, password_hash, name, city, level, avatar_url, role, oauth_provider, oauth_id, created_at, updated_at)
