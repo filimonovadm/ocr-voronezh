@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
-import { BookOpen, CreditCard, ExternalLink, MessageCircle, Send } from "lucide-react";
+import { BookOpen, CreditCard, ExternalLink, MessageCircle, QrCode, Send } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
+import { PAYMENT_QR_PAYLOAD } from "@/lib/payment";
 
 const CONTACTS = [
   {
@@ -95,6 +97,25 @@ export function InfoPage() {
             <RequisiteLine label="ИНН банка" value="7710140679" />
             <RequisiteLine label="БИК" value="044525974" />
             <RequisiteLine label="Корр. счёт" value="30101810145250000974" />
+          </div>
+
+          <div className="mt-5 pt-5 border-t border-surface-border">
+            <div className="flex items-center gap-2 mb-3">
+              <QrCode className="h-4 w-4 text-ink-dim" />
+              <span className="section-label">QR-КОД ДЛЯ ОПЛАТЫ</span>
+            </div>
+            <div className="bg-white rounded-2xl p-4 flex items-center justify-center">
+              <QRCodeSVG
+                value={PAYMENT_QR_PAYLOAD}
+                size={180}
+                level="M"
+                fgColor="#0a0a0a"
+                bgColor="#FFFFFF"
+              />
+            </div>
+            <p className="text-xs text-ink-muted text-center mt-3">
+              Отсканируй в приложении банка для оплаты
+            </p>
           </div>
         </div>
       </div>

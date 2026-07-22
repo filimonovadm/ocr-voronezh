@@ -1,11 +1,9 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useMemo, useRef } from "react";
+import { useState, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { QRCodeSVG } from "qrcode.react";
 import {
   LogOut,
   Plus,
-  RefreshCw,
   Shield,
   Trash2,
   X,
@@ -21,7 +19,6 @@ import { familyApi, bookingsApi } from "@/api/endpoints";
 import type { Booking } from "@/types";
 import {
   cn,
-  initials,
   DIFFICULTY_COLOR,
   SESSION_TYPE_EMOJI,
   formatDateTime,
@@ -44,7 +41,6 @@ export function ProfilePage() {
     queryFn: familyApi.my,
   });
 
-  const [qrNonce, setQrNonce] = useState(0);
   const [showAddFamily, setShowAddFamily] = useState(false);
 
   async function handleRemoveFamily(id: string) {
@@ -56,10 +52,6 @@ export function ProfilePage() {
       toast.error("Не удалось удалить участника");
     }
   }
-  const qrPayload = useMemo(() => {
-    const t = Date.now();
-    return JSON.stringify({ uid: user?.id, t, n: qrNonce });
-  }, [user?.id, qrNonce]);
 
   if (!user) return null;
 
@@ -81,52 +73,6 @@ export function ProfilePage() {
               <Shield className="h-3 w-3" /> Админ-доступ
             </Link>
           )}
-        </div>
-      </div>
-
-      <div className="relative overflow-hidden card-surface p-5 mb-4 animate-fade-up" style={{ animationDelay: "60ms" }}>
-        <div
-          aria-hidden
-          className="absolute -top-16 -left-16 h-44 w-44 rounded-full blur-3xl opacity-30 bg-gradient-primary"
-        />
-        <div className="relative flex items-center justify-between mb-3">
-          <div>
-            <div className="section-label">QR ДЛЯ ВХОДА</div>
-            <div className="text-sm text-ink-dim mt-0.5">Покажи на ресепшене</div>
-          </div>
-          <button
-            onClick={() => setQrNonce((n) => n + 1)}
-            className="h-9 w-9 rounded-full bg-surface-hover border border-surface-border flex items-center justify-center hover:bg-surface-card transition"
-          >
-            <RefreshCw className="h-4 w-4 text-ink" />
-          </button>
-        </div>
-        <div className="relative bg-white rounded-2xl p-5 flex items-center justify-center">
-          <QRCodeSVG
-            value={qrPayload}
-            size={200}
-            level="M"
-            fgColor="#0a0a0a"
-            bgColor="#FFFFFF"
-            includeMargin={false}
-          />
-          <div className="absolute h-14 w-14 rounded-2xl bg-bg flex items-center justify-center shadow-card">
-            <span
-              className="text-primary font-black text-lg"
-              style={{ fontFamily: "Bebas Neue, sans-serif", letterSpacing: "0.02em" }}
-            >
-              {initials(user.firstName, user.lastName)}
-            </span>
-          </div>
-        </div>
-        <div className="relative flex items-center justify-between mt-3">
-          <div className="text-[10px] uppercase tracking-[0.2em] text-ink-muted">
-            ID: <span className="text-ink-dim font-mono">{user.id}</span>
-          </div>
-          <div className="text-[10px] uppercase tracking-[0.2em] text-success flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse_glow" />
-            АКТИВЕН
-          </div>
         </div>
       </div>
 

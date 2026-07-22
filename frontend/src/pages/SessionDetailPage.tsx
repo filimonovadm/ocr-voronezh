@@ -39,6 +39,7 @@ import { Badge } from "@/components/ui/Badge";
 import { useAuthStore, useIsTrainerOrAdmin } from "@/store/auth";
 import { GuestBookingModal } from "@/components/GuestBookingModal";
 import { FamilyPickerModal } from "@/components/FamilyPickerModal";
+import { PAYMENT_QR_PAYLOAD } from "@/lib/payment";
 
 export function SessionDetailPage() {
   const { id = "" } = useParams();
@@ -372,12 +373,11 @@ export function SessionDetailPage() {
         </div>
         <div className="bg-white rounded-2xl p-4 flex items-center justify-center">
           <QRCodeSVG
-            value="https://heroleague.ru/pay"
+            value={PAYMENT_QR_PAYLOAD}
             size={180}
             level="M"
             fgColor="#0a0a0a"
             bgColor="#FFFFFF"
-            includeMargin={false}
           />
         </div>
         <p className="text-xs text-ink-muted text-center mt-3">Отсканируй для оплаты тренировки</p>
