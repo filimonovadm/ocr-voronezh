@@ -32,7 +32,6 @@ import {
   formatRub,
   isBookingOpen,
   isSessionPast,
-  ruMonthFull,
   TRAINER_AVATAR_FALLBACK,
 } from "@/lib/utils";
 
@@ -302,9 +301,9 @@ export function SchedulePage() {
     const first = weekDays[0];
     const last = weekDays[6];
     if (first.getMonth() === last.getMonth()) {
-      return `${ruMonthFull(first)} ${first.getFullYear()}`;
+      return `${RU_MONTH_NOM[first.getMonth()]} ${first.getFullYear()}`;
     }
-    return `${ruMonthFull(first)} — ${ruMonthFull(last)} ${last.getFullYear()}`;
+    return `${RU_MONTH_NOM[first.getMonth()]} — ${RU_MONTH_NOM[last.getMonth()]} ${last.getFullYear()}`;
   }, [weekDays]);
 
   const monthLabel = useMemo(
