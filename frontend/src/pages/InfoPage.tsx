@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { BookOpen, CreditCard, ExternalLink, MessageCircle, QrCode, Send } from "lucide-react";
+import { BookOpen, CreditCard, EllipsisVertical, ExternalLink, MessageCircle, Plus, QrCode, Send, Share, Smartphone } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { PAYMENT_QR_PAYLOAD } from "@/lib/payment";
 
@@ -119,6 +119,51 @@ export function InfoPage() {
           </div>
         </div>
       </div>
+
+      {/* Добавить на главный экран */}
+      <div className="mb-5 animate-fade-up" style={{ animationDelay: "240ms" }}>
+        <div className="section-label mb-3 px-1">ДОБАВИТЬ НА ГЛАВНЫЙ ЭКРАН</div>
+        <div className="card-surface p-5">
+          <p className="text-sm text-ink-dim mb-5">
+            Сайт можно добавить на главный экран как приложение — для быстрого
+            доступа в одно касание. Ярлык будет с логотипом OCR.
+          </p>
+
+          {/* iOS Safari */}
+          <div className="mb-5">
+            <div className="flex items-center gap-3 mb-3.5">
+              <div className="h-10 w-10 rounded-xl bg-primary/15 flex items-center justify-center shrink-0">
+                <Smartphone className="h-5 w-5 text-primary" />
+              </div>
+              <div className="font-bold text-ink text-sm">iPhone · Safari</div>
+            </div>
+            <div className="space-y-3 pl-1">
+              <HomeScreenStep index={1} text="Открой сайт в Safari" />
+              <HomeScreenStep index={2} text={<>Нажми кнопку «Поделиться» <Share className="inline h-4 w-4 text-ink-dim align-text-bottom" /></>} />
+              <HomeScreenStep index={3} text={<>Выбери «На экран &bdquo;Домой&ldquo;» <Plus className="inline h-4 w-4 text-ink-dim align-text-bottom" /></>} />
+              <HomeScreenStep index={4} text={<>Нажми «Добавить» &mdash; ярлык с&nbsp;логотипом OCR появится на&nbsp;экране</>} />
+            </div>
+          </div>
+
+          <div className="border-t border-surface-border my-5" />
+
+          {/* Android Chrome */}
+          <div>
+            <div className="flex items-center gap-3 mb-3.5">
+              <div className="h-10 w-10 rounded-xl bg-primary/15 flex items-center justify-center shrink-0">
+                <Smartphone className="h-5 w-5 text-primary" />
+              </div>
+              <div className="font-bold text-ink text-sm">Android · Chrome</div>
+            </div>
+            <div className="space-y-3 pl-1">
+              <HomeScreenStep index={1} text="Открой сайт в Chrome" />
+              <HomeScreenStep index={2} text={<>Нажми меню <EllipsisVertical className="inline h-4 w-4 text-ink-dim align-text-bottom" /> в правом верхнем углу</>} />
+              <HomeScreenStep index={3} text="Выбери «Добавить на главный экран»" />
+              <HomeScreenStep index={4} text="Подтверди «Добавить»" />
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -128,6 +173,17 @@ function RequisiteLine({ label, value }: { label: string; value: string }) {
     <div className="flex items-start gap-2">
       <span className="text-ink-muted shrink-0 w-24">{label}</span>
       <span className="text-ink font-mono text-xs break-all">{value}</span>
+    </div>
+  );
+}
+
+function HomeScreenStep({ index, text }: { index: number; text: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-3">
+      <div className="h-6 w-6 rounded-lg bg-surface-hover text-ink-dim text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+        {index}
+      </div>
+      <span className="text-ink text-sm">{text}</span>
     </div>
   );
 }
