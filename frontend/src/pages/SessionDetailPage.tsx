@@ -12,17 +12,19 @@ import {
   QrCode,
   RefreshCw,
   Trash2,
+  UserCog,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useState } from "react";
-import { bookingsApi, familyApi, sessionsApi, trainerApi } from "@/api/endpoints";
+import { adminApi, bookingsApi, familyApi, sessionsApi, trainerApi } from "@/api/endpoints";
 import {
   DIFFICULTY_COLOR,
   DIFFICULTY_LABEL,
   SESSION_TYPE_EMOJI,
   SESSION_TYPE_LABEL,
+  cn,
   durationLabel,
   formatBookingOpensAt,
   formatDateTime,
@@ -36,7 +38,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Avatar } from "@/components/ui/Avatar";
 import { StarRating } from "@/components/ui/StarRating";
 import { Badge } from "@/components/ui/Badge";
-import { useAuthStore, useIsTrainerOrAdmin } from "@/store/auth";
+import { useAuthStore, useIsAdmin, useIsTrainerOrAdmin } from "@/store/auth";
 import { GuestBookingModal } from "@/components/GuestBookingModal";
 import { FamilyPickerModal } from "@/components/FamilyPickerModal";
 import { PAYMENT_QR_PAYLOAD } from "@/lib/payment";
@@ -47,9 +49,13 @@ export function SessionDetailPage() {
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuthStore();
   const isTrainerOrAdmin = useIsTrainerOrAdmin();
+  const isAdmin = useIsAdmin();
   const [guestModalOpen, setGuestModalOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [familyPickerOpen, setFamilyPickerOpen] = useState(false);
+  const [newTrainerId, setNewTrainerId] = useState("");
+  const [trainerScope, setTrainerScope] = useState<"single" | "series">("single");
+  const [trainerDialogOpen, setTrainerDialogOpen] = useState(false);
 
   const { data: familyMembers = [] } = useQuery({
     queryKey: ["family"],
@@ -67,6 +73,27 @@ export function SessionDetailPage() {
     queryKey: ["session-participants", id],
     queryFn: () => trainerApi.sessionParticipants(id),
     enabled: !!id && isTrainerOrAdmin,
+  });
+
+  const { data: adminTrainers = [] } = useQuery({
+    queryKey: ["admin-trainers"],
+    queryFn: adminApi.listTrainers,
+    enabled: isAdmin,
+  });
+
+  const setTrainerMut = useMutation({
+    mutationFn: () =>
+      adminApi.setSessionTrainer(id, { trainer_id: newTrainerId, scope: trainerScope }),
+    onSuccess: (res) => {
+      toast.success(`Тренер обновлён. Занятий изменено: ${res.updated}`);
+      setTrainerDialogOpen(false);
+      setNewTrainerId("");
+      setTrainerScope("single");
+      queryClient.invalidateQueries({ queryKey: ["session", id] });
+      queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["trainer-sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-trainers"] });
+    },
   });
 
   const bookMut = useMutation({
@@ -129,6 +156,10 @@ export function SessionDetailPage() {
   const dotColor = DIFFICULTY_COLOR[session.difficulty];
   const fullyBooked = session.bookedCount >= session.capacity;
   const progressPct = Math.min(100, (session.bookedCount / session.capacity) * 100);
+  const selectedTrainer = adminTrainers.find((t) => t.id === newTrainerId);
+  const selectedTrainerName = selectedTrainer
+    ? `${selectedTrainer.firstName} ${selectedTrainer.lastName}`.trim() || selectedTrainer.email || ""
+    : "";
 
   return (
     <div className="page-pad">
@@ -301,6 +332,101 @@ export function SessionDetailPage() {
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {isAdmin && (
+        <div className="card-surface p-4 mb-3 animate-fade-up" style={{ animationDelay: "230ms" }}>
+          <div className="flex items-center gap-2 mb-2.5">
+            <UserCog className="h-4 w-4 text-ink-dim" />
+            <span className="section-label">СМЕНИТЬ ТРЕНЕРА</span>
+          </div>
+
+          <label htmlFor="session-trainer" className="sr-only">
+            Новый тренер
+          </label>
+          <select
+            id="session-trainer"
+            value={newTrainerId}
+            onChange={(e) => setNewTrainerId(e.target.value)}
+            className="input-base appearance-none"
+          >
+            <option value="">Выберите тренера</option>
+            {adminTrainers.map((t) => (
+              <option key={t.id} value={t.id}>
+                {`${t.firstName} ${t.lastName}`.trim() || t.email || t.id}
+                {t.id === session.trainerId ? " · текущий" : ""}
+              </option>
+            ))}
+          </select>
+
+          {session.recurrenceId && (
+            <div className="flex flex-wrap gap-1.5 mt-2.5">
+              {([
+                ["single", "Только это занятие"],
+                ["series", "Вся серия"],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={trainerScope === value}
+                  onClick={() => setTrainerScope(value)}
+                  className={cn("chip", trainerScope === value && "chip-active")}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={!newTrainerId || (newTrainerId === session.trainerId && trainerScope === "single")}
+            onClick={() => setTrainerDialogOpen(true)}
+            className="w-full mt-3 py-2.5 rounded-xl border border-primary/40 text-primary text-sm font-semibold flex items-center justify-center gap-2 hover:bg-primary/10 transition disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <UserCog className="h-4 w-4" />
+            Сменить тренера
+          </button>
+        </div>
+      )}
+
+      {trainerDialogOpen && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div
+            className="bg-surface w-full max-w-sm rounded-2xl p-5 space-y-3 animate-fade-up"
+            style={{ paddingBottom: "max(1.25rem, var(--safe-bottom))" }}
+          >
+            <h3 className="h-display text-lg text-ink">Сменить тренера?</h3>
+            <p className="text-sm text-ink-dim leading-relaxed">
+              {trainerScope === "series" ? "Вся серия" : "Занятие"}{" "}
+              <span className="font-bold text-ink">«{session.title}»</span>
+              {trainerScope === "single" && ` (${formatDateTime(session.startsAt)})`} будет
+              переназначено на{" "}
+              <span className="font-bold text-ink">
+                {selectedTrainerName || "выбранного тренера"}
+              </span>
+              {trainerScope === "series" && " — изменение затронет все занятия этой серии"}.
+            </p>
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setTrainerMut.mutate()}
+                disabled={setTrainerMut.isPending}
+                className="btn-primary w-full disabled:opacity-60"
+              >
+                {setTrainerMut.isPending ? "Меняем..." : "Подтвердить"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTrainerDialogOpen(false)}
+                disabled={setTrainerMut.isPending}
+                className="btn-muted w-full disabled:opacity-60"
+              >
+                Назад
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

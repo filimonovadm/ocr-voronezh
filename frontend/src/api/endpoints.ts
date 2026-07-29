@@ -1,6 +1,7 @@
 import { apiClient } from "./client";
 import type {
   AdminStats,
+  AdminUser,
   AuthResponse,
   Booking,
   BookingStatus,
@@ -472,6 +473,76 @@ export const newsApi = {
   },
 };
 
+export interface AdminTrainerRow extends Trainer {
+  email?: string | null;
+  user_id?: string | null;
+  oauth_provider?: string | null;
+  is_active?: boolean;
+}
+
+export interface CreateTrainerFromUserResult {
+  id: string;
+  user_id: string;
+  email: string;
+  role: Role;
+  reactivated: boolean;
+}
+
+export interface RelinkTrainerUserResult {
+  id: string;
+  user_id: string;
+  previous_user_id: string;
+  changed: boolean;
+  demoted: boolean;
+  renamed: boolean;
+}
+
+export interface SetSessionTrainerResult {
+  updated: number;
+  scope: string;
+}
+
+export interface ReassignTrainerSessionsResult {
+  updated: number;
+  truncated: boolean;
+}
+
+interface AdminUserRaw {
+  id: string;
+  email?: string | null;
+  phone?: string | null;
+  name?: string | null;
+  city?: string | null;
+  role: Role;
+  created_at?: string | number | null;
+  oauth_provider?: string | null;
+  avatar_url?: string | null;
+}
+
+function toAdminUser(raw: AdminUserRaw): AdminUser {
+  const name = (raw.name ?? "").trim();
+  const parts = name ? name.split(/\s+/) : [];
+  const createdAt = raw.created_at;
+  return {
+    id: raw.id,
+    email: raw.email ?? "",
+    firstName: parts[0] ?? "",
+    lastName: parts.slice(1).join(" "),
+    phone: raw.phone ?? undefined,
+    role: raw.role,
+    cityId: raw.city ?? undefined,
+    avatarUrl: raw.avatar_url ?? undefined,
+    balance: 0,
+    bonusBalance: 0,
+    createdAt:
+      typeof createdAt === "number"
+        ? new Date(createdAt).toISOString()
+        : (createdAt ?? ""),
+    name,
+    oauthProvider: raw.oauth_provider ?? null,
+  };
+}
+
 export const adminApi = {
   async stats(): Promise<AdminStats> {
     return withFallback(
@@ -503,14 +574,68 @@ export const adminApi = {
       },
     );
   },
-  async listTrainers(): Promise<(Trainer & { email?: string })[]> {
+  async listTrainers(): Promise<AdminTrainerRow[]> {
     return withFallback(
       async () => {
-        const res = (await apiClient.get<(Trainer & { email?: string })[]>("/admin/trainers")).data;
+        const res = (await apiClient.get<AdminTrainerRow[]>("/admin/trainers")).data;
         return Array.isArray(res) ? res : [];
       },
       async () => MOCK_TRAINERS.map((t) => ({ ...t, email: `${t.firstName.toLowerCase()}@heroleague.ru` })),
     );
+  },
+  // Без withFallback: подмена мок-данными при сбое сети позволила бы админу
+  // привязать профиль тренера к несуществующему аккаунту.
+  async searchUsers(params: { search?: string; role?: string; limit?: number } = {}): Promise<AdminUser[]> {
+    const res = await apiClient.get<AdminUserRaw[]>("/admin/users", {
+      params: {
+        ...(params.search ? { search: params.search } : {}),
+        ...(params.role ? { role: params.role } : {}),
+        limit: params.limit ?? 20,
+      },
+    });
+    return Array.isArray(res.data) ? res.data.map(toAdminUser) : [];
+  },
+  async createTrainerFromUser(payload: {
+    user_id: string;
+    name?: string;
+    city: string;
+    bio?: string;
+    specializations?: string[];
+    titles?: string[];
+    photo_url?: string;
+  }): Promise<CreateTrainerFromUserResult> {
+    return (
+      await apiClient.post<CreateTrainerFromUserResult>("/admin/trainers/from-user", payload)
+    ).data;
+  },
+  async relinkTrainerUser(
+    trainerId: string,
+    payload: { user_id: string; demote_previous?: boolean; rename_user?: boolean },
+  ): Promise<RelinkTrainerUserResult> {
+    return (
+      await apiClient.patch<RelinkTrainerUserResult>(`/admin/trainers/${trainerId}/user`, payload)
+    ).data;
+  },
+  async setSessionTrainer(
+    sessionId: string,
+    payload: { trainer_id: string; scope?: "single" | "series" },
+  ): Promise<SetSessionTrainerResult> {
+    return (
+      await apiClient.patch<SetSessionTrainerResult>(`/admin/sessions/${sessionId}/trainer`, payload)
+    ).data;
+  },
+  async reassignTrainerSessions(payload: {
+    from_trainer_id: string;
+    to_trainer_id: string;
+    only_upcoming?: boolean;
+    include_cancelled?: boolean;
+  }): Promise<ReassignTrainerSessionsResult> {
+    return (
+      await apiClient.post<ReassignTrainerSessionsResult>(
+        "/admin/sessions/reassign-trainer",
+        payload,
+      )
+    ).data;
   },
   async createTrainer(payload: {
     email: string;

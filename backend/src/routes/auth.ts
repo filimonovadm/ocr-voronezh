@@ -6,6 +6,7 @@ import { getDriver } from '../db/client';
 import { requireAuth } from '../middleware/auth';
 import { optStr } from '../db/params';
 import { queryRows, execQuery } from '../db/helpers';
+import { normalizeEmail } from '../utils/email';
 
 const rateLimit = { max: 10, timeWindow: '1 minute' };
 
@@ -51,13 +52,16 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       city?: string;
     };
 
-    if (!password || !name || (!email && !phone)) {
+    const normalizedEmail = normalizeEmail(email);
+    const trimmedPhone = phone != null ? phone.trim() : undefined;
+
+    if (!password || !name || (!normalizedEmail && !trimmedPhone)) {
       return reply.status(400).send({ success: false, error: 'name, password and email or phone are required' });
     }
 
     const driver = await getDriver();
-    const identifier = email || phone!;
-    const field = email ? 'email' : 'phone';
+    const identifier = normalizedEmail || trimmedPhone!;
+    const field = normalizedEmail ? 'email' : 'phone';
 
     const existing = await queryRows(driver, `SELECT id FROM users WHERE ${field} = $val;`, { $val: TypedValues.utf8(identifier) });
     if (existing.length > 0) {
@@ -73,8 +77,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
        VALUES ($id, $email, $phone, $password_hash, $name, $city, $level, $avatar_url, $role, $created_at, $updated_at);`,
       {
         $id: TypedValues.utf8(id),
-        $email: optStr(email),
-        $phone: optStr(phone),
+        $email: optStr(normalizedEmail),
+        $phone: optStr(trimmedPhone),
         $password_hash: TypedValues.utf8(passwordHash),
         $name: TypedValues.utf8(name),
         $city: optStr(city),
@@ -86,19 +90,22 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       }
     );
 
-    const token = app.jwt.sign({ id, email: email || phone, role: 'athlete' }, { expiresIn: '7d' });
-    return reply.status(201).send({ success: true, data: { token, user: { id, email, phone, name, city, role: 'athlete' } } });
+    const token = app.jwt.sign({ id, email: normalizedEmail || trimmedPhone, role: 'athlete' }, { expiresIn: '7d' });
+    return reply.status(201).send({ success: true, data: { token, user: { id, email: normalizedEmail, phone: trimmedPhone, name, city, role: 'athlete' } } });
   });
 
   app.post('/login', loginOpts, async (request, reply) => {
     const { email, phone, password } = request.body as { email?: string; phone?: string; password: string };
-    if (!password || (!email && !phone)) {
+    const normalizedEmail = normalizeEmail(email);
+    const trimmedPhone = phone != null ? phone.trim() : undefined;
+
+    if (!password || (!normalizedEmail && !trimmedPhone)) {
       return reply.status(400).send({ success: false, error: 'Credentials required' });
     }
 
     const driver = await getDriver();
-    const identifier = email || phone!;
-    const field = email ? 'email' : 'phone';
+    const identifier = normalizedEmail || trimmedPhone!;
+    const field = normalizedEmail ? 'email' : 'phone';
 
     const rows = await queryRows(driver,
       `SELECT id, email, phone, name, city, role, password_hash FROM users WHERE ${field} = $val LIMIT 1;`,

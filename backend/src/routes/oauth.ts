@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getDriver } from '../db/client';
 import { queryRows, execQuery } from '../db/helpers';
 import { optStr } from '../db/params';
+import { normalizeEmail } from '../utils/email';
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || '';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
@@ -27,16 +28,7 @@ async function findOrCreateOAuthUser(
   profile: OAuthProfile,
 ): Promise<{ userId: string; userRole: string; email: string }> {
   const driver = await getDriver();
-
-  if (profile.email) {
-    const byEmail = await queryRows(driver,
-      'SELECT id, email, role FROM users WHERE email = $email LIMIT 1;',
-      { $email: TypedValues.utf8(profile.email) }
-    );
-    if (byEmail.length > 0) {
-      return { userId: String(byEmail[0].id), userRole: String(byEmail[0].role), email: profile.email };
-    }
-  }
+  const email = normalizeEmail(profile.email);
 
   const byOAuth = await queryRows(driver,
     'SELECT id, email, role FROM users WHERE oauth_provider = $provider AND oauth_id = $oauth_id LIMIT 1;',
@@ -47,6 +39,41 @@ async function findOrCreateOAuthUser(
     return { userId: String(byOAuth[0].id), userRole: String(byOAuth[0].role), email: existingEmail };
   }
 
+  if (email) {
+    const byEmail = await queryRows(driver,
+      'SELECT id, email, role, oauth_provider, oauth_id, avatar_url FROM users WHERE email = $email LIMIT 1;',
+      { $email: TypedValues.utf8(email) }
+    );
+    if (byEmail.length > 0) {
+      const existing = byEmail[0];
+      const linkedProvider = existing.oauth_provider != null ? String(existing.oauth_provider) : '';
+      const linkedOAuthId = existing.oauth_id != null ? String(existing.oauth_id) : '';
+      const currentAvatar = existing.avatar_url != null ? String(existing.avatar_url) : '';
+      const needsOAuthLink = linkedProvider.length === 0 || linkedOAuthId.length === 0;
+      const needsAvatar = currentAvatar.length === 0 && !!profile.avatar;
+
+      if (needsOAuthLink || needsAvatar) {
+        await execQuery(driver,
+          `UPDATE users SET
+             oauth_provider = COALESCE($oauth_provider, oauth_provider),
+             oauth_id = COALESCE($oauth_id, oauth_id),
+             avatar_url = COALESCE($avatar_url, avatar_url),
+             updated_at = $updated_at
+           WHERE id = $id;`,
+          {
+            $oauth_provider: optStr(needsOAuthLink ? profile.provider : undefined),
+            $oauth_id: optStr(needsOAuthLink ? profile.providerId : undefined),
+            $avatar_url: optStr(needsAvatar ? profile.avatar : undefined),
+            $updated_at: TypedValues.uint64(Date.now()),
+            $id: TypedValues.utf8(String(existing.id)),
+          }
+        );
+      }
+
+      return { userId: String(existing.id), userRole: String(existing.role), email };
+    }
+  }
+
   const userId = uuidv4();
   const userRole = 'athlete';
   const now = Date.now();
@@ -55,10 +82,10 @@ async function findOrCreateOAuthUser(
      VALUES ($id, $email, $phone, $password_hash, $name, $city, $level, $avatar_url, $role, $oauth_provider, $oauth_id, $created_at, $updated_at);`,
     {
       $id: TypedValues.utf8(userId),
-      $email: optStr(profile.email),
+      $email: optStr(email),
       $phone: optStr(null),
       $password_hash: TypedValues.utf8(''),
-      $name: TypedValues.utf8(profile.name || profile.email || profile.provider),
+      $name: TypedValues.utf8(profile.name || email || profile.provider),
       $city: optStr(null),
       $level: TypedValues.utf8('beginner'),
       $avatar_url: optStr(profile.avatar || null),
@@ -69,7 +96,7 @@ async function findOrCreateOAuthUser(
       $updated_at: TypedValues.uint64(now),
     }
   );
-  return { userId, userRole, email: profile.email || '' };
+  return { userId, userRole, email: email || '' };
 }
 
 export async function oauthRoutes(app: FastifyInstance): Promise<void> {

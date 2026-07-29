@@ -2,18 +2,23 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Loader2, Pencil, Plus, Trash2, UserCheck } from "lucide-react";
-import { adminApi } from "@/api/endpoints";
+import { CalendarSync, Link2, Loader2, Pencil, Plus, Trash2, UserCheck } from "lucide-react";
+import { adminApi, type AdminTrainerRow } from "@/api/endpoints";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Avatar } from "@/components/ui/Avatar";
-import type { Trainer } from "@/types";
+import { Badge } from "@/components/ui/Badge";
+import { providerLabel } from "@/lib/adminUser";
+import { LinkTrainerAccountModal } from "@/components/admin/LinkTrainerAccountModal";
+import { TransferTrainerSessionsModal } from "@/components/admin/TransferTrainerSessionsModal";
 
 export function AdminTrainersPage() {
   const queryClient = useQueryClient();
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [linkTarget, setLinkTarget] = useState<AdminTrainerRow | null>(null);
+  const [transferSource, setTransferSource] = useState<AdminTrainerRow | null>(null);
 
   const { data: trainers = [], isLoading, isError } = useQuery({
     queryKey: ["admin-trainers"],
@@ -34,7 +39,7 @@ export function AdminTrainersPage() {
     },
   });
 
-  const handleDelete = (trainer: Trainer & { email?: string }) => {
+  const handleDelete = (trainer: AdminTrainerRow) => {
     const confirmed = window.confirm(
       `Удалить тренера ${trainer.firstName} ${trainer.lastName}? Его аккаунт будет деактивирован.`,
     );
@@ -77,53 +82,98 @@ export function AdminTrainersPage() {
         <div className="card-surface overflow-hidden divide-y divide-surface-border animate-fade-up">
           {trainers.map((trainer) => {
             const isPendingDelete = deletingId === trainer.id;
+            const email = trainer.email?.trim();
+            const provider = providerLabel(trainer.oauth_provider);
             return (
-              <div
-                key={trainer.id}
-                className="p-3 flex items-center gap-3 hover:bg-surface-hover/30 transition"
-              >
-                <Avatar firstName={trainer.firstName} lastName={trainer.lastName} size={44} />
+              <div key={trainer.id} className="p-3 hover:bg-surface-hover/30 transition">
+                <div className="flex items-center gap-3">
+                  <Avatar
+                    firstName={trainer.firstName}
+                    lastName={trainer.lastName}
+                    src={trainer.avatarUrl}
+                    size={44}
+                  />
 
-                <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-sm text-ink truncate">
-                    {trainer.firstName} {trainer.lastName}
+                  <div className="flex-1 min-w-0">
+                    <div className="font-semibold text-sm text-ink truncate">
+                      {trainer.firstName} {trainer.lastName}
+                    </div>
+                    <div className="text-[11px] text-ink-muted truncate">{trainer.cityId}</div>
+                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                      {email ? (
+                        <>
+                          <span className="text-[10px] text-ink-dim truncate max-w-[150px]">
+                            {email}
+                          </span>
+                          {provider && <Badge tone="warning">{provider}</Badge>}
+                        </>
+                      ) : (
+                        <Badge tone="danger">Нет аккаунта</Badge>
+                      )}
+                    </div>
                   </div>
-                  <div className="text-[11px] text-ink-muted truncate">{trainer.cityId}</div>
-                  {trainer.email && (
-                    <div className="text-[10px] text-ink-dim truncate">{trainer.email}</div>
-                  )}
+
+                  <div className="shrink-0 flex items-center gap-1.5">
+                    <Link
+                      to={`/admin/trainers/${trainer.id}/edit`}
+                      className={cn(
+                        "h-9 w-9 rounded-xl flex items-center justify-center",
+                        "bg-surface-hover border border-surface-border text-ink-dim",
+                        "hover:bg-primary/15 hover:border-primary/40 hover:text-primary transition active:scale-95",
+                      )}
+                      aria-label="Редактировать"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Link>
+
+                    <button
+                      type="button"
+                      disabled={isPendingDelete}
+                      onClick={() => handleDelete(trainer)}
+                      className={cn(
+                        "h-9 w-9 rounded-xl flex items-center justify-center",
+                        "bg-surface-hover border border-surface-border text-ink-dim",
+                        "hover:bg-danger/15 hover:border-danger/40 hover:text-danger transition active:scale-95",
+                        "disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100",
+                      )}
+                      aria-label="Удалить"
+                    >
+                      {isPendingDelete ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="shrink-0 flex items-center gap-1.5">
-                  <Link
-                    to={`/admin/trainers/${trainer.id}/edit`}
+                <div className="grid grid-cols-2 gap-2 mt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setLinkTarget(trainer)}
                     className={cn(
-                      "h-9 w-9 rounded-xl flex items-center justify-center",
-                      "bg-surface-hover border border-surface-border text-ink-dim",
+                      "min-h-[44px] px-3 rounded-xl flex items-center justify-center gap-1.5",
+                      "bg-surface-hover border border-surface-border text-[11px] font-bold uppercase tracking-wider text-ink-dim",
                       "hover:bg-primary/15 hover:border-primary/40 hover:text-primary transition active:scale-95",
+                      "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                     )}
-                    aria-label="Редактировать"
                   >
-                    <Pencil className="h-4 w-4" />
-                  </Link>
+                    <Link2 className="h-4 w-4 shrink-0" />
+                    Привязать аккаунт
+                  </button>
 
                   <button
                     type="button"
-                    disabled={isPendingDelete}
-                    onClick={() => handleDelete(trainer)}
+                    onClick={() => setTransferSource(trainer)}
                     className={cn(
-                      "h-9 w-9 rounded-xl flex items-center justify-center",
-                      "bg-surface-hover border border-surface-border text-ink-dim",
-                      "hover:bg-danger/15 hover:border-danger/40 hover:text-danger transition active:scale-95",
-                      "disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100",
+                      "min-h-[44px] px-3 rounded-xl flex items-center justify-center gap-1.5",
+                      "bg-surface-hover border border-surface-border text-[11px] font-bold uppercase tracking-wider text-ink-dim",
+                      "hover:bg-primary/15 hover:border-primary/40 hover:text-primary transition active:scale-95",
+                      "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                     )}
-                    aria-label="Удалить"
                   >
-                    {isPendingDelete ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-4 w-4" />
-                    )}
+                    <CalendarSync className="h-4 w-4 shrink-0" />
+                    Перенести занятия
                   </button>
                 </div>
               </div>
@@ -131,6 +181,13 @@ export function AdminTrainersPage() {
           })}
         </div>
       )}
+
+      <LinkTrainerAccountModal trainer={linkTarget} onClose={() => setLinkTarget(null)} />
+      <TransferTrainerSessionsModal
+        source={transferSource}
+        trainers={trainers}
+        onClose={() => setTransferSource(null)}
+      />
     </div>
   );
 }

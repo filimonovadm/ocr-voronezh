@@ -1,11 +1,93 @@
 import { FastifyInstance } from 'fastify';
 import { v4 as uuidv4 } from 'uuid';
 import bcrypt from 'bcryptjs';
-import { TypedValues } from 'ydb-sdk';
+import { TypedValues, Ydb } from 'ydb-sdk';
 import { getDriver } from '../db/client';
 import { requireAdmin, requireAuth } from '../middleware/auth';
 import { optStr } from '../db/params';
 import { queryRows, execQuery } from '../db/helpers';
+import { normalizeEmail } from '../utils/email';
+
+// User search is filtered in memory (same pattern as schedule.ts GET /), so the scan must stay bounded.
+const MAX_USER_SCAN = 500;
+const DEFAULT_USER_LIMIT = 100;
+
+// Bulk reassign is capped so one request cannot exhaust the serverless container.
+const MAX_REASSIGN_SESSIONS = 2000;
+
+const stringArraySchema = {
+  type: 'array',
+  maxItems: 20,
+  items: { type: 'string', maxLength: 100 },
+};
+
+const trainerFromUserOpts = {
+  preHandler: requireAdmin,
+  schema: {
+    body: {
+      type: 'object',
+      required: ['user_id', 'city'],
+      additionalProperties: false,
+      properties: {
+        user_id: { type: 'string', minLength: 1, maxLength: 64 },
+        name: { type: 'string', minLength: 1, maxLength: 100 },
+        city: { type: 'string', minLength: 1, maxLength: 100 },
+        bio: { type: 'string', maxLength: 4000 },
+        specializations: stringArraySchema,
+        titles: stringArraySchema,
+        photo_url: { type: 'string', maxLength: 500 },
+      },
+    },
+  },
+};
+
+const trainerRelinkOpts = {
+  preHandler: requireAdmin,
+  schema: {
+    body: {
+      type: 'object',
+      required: ['user_id'],
+      additionalProperties: false,
+      properties: {
+        user_id: { type: 'string', minLength: 1, maxLength: 64 },
+        demote_previous: { type: 'boolean' },
+        rename_user: { type: 'boolean' },
+      },
+    },
+  },
+};
+
+const sessionTrainerOpts = {
+  preHandler: requireAdmin,
+  schema: {
+    body: {
+      type: 'object',
+      required: ['trainer_id'],
+      additionalProperties: false,
+      properties: {
+        trainer_id: { type: 'string', minLength: 1, maxLength: 64 },
+        scope: { type: 'string', enum: ['single', 'series'] },
+      },
+    },
+  },
+};
+
+const reassignTrainerOpts = {
+  preHandler: requireAdmin,
+  schema: {
+    body: {
+      type: 'object',
+      required: ['from_trainer_id', 'to_trainer_id'],
+      additionalProperties: false,
+      properties: {
+        from_trainer_id: { type: 'string', minLength: 1, maxLength: 64 },
+        to_trainer_id: { type: 'string', minLength: 1, maxLength: 64 },
+        only_upcoming: { type: 'boolean' },
+        include_cancelled: { type: 'boolean' },
+      },
+    },
+  },
+};
 
 export async function adminRoutes(app: FastifyInstance): Promise<void> {
   app.post('/sessions', { preHandler: requireAdmin }, async (request, reply) => {
@@ -82,10 +164,14 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     if (!email || !password || !name || !city) {
       return reply.status(400).send({ success: false, error: 'email, password, name and city are required' });
     }
+    const normalizedEmail = normalizeEmail(String(email));
+    if (!normalizedEmail) {
+      return reply.status(400).send({ success: false, error: 'email, password, name and city are required' });
+    }
     const driver = await getDriver();
 
     const existing = await queryRows(driver, 'SELECT id FROM users WHERE email = $email LIMIT 1;', {
-      $email: TypedValues.utf8(String(email)),
+      $email: TypedValues.utf8(normalizedEmail),
     });
     if (existing.length > 0) {
       return reply.status(409).send({ success: false, error: 'User with this email already exists' });
@@ -102,7 +188,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
        VALUES ($id, $email, $phone, $password_hash, $name, $city, $level, $avatar_url, $role, $created_at, $updated_at);`,
       {
         $id: TypedValues.utf8(userId),
-        $email: optStr(String(email)),
+        $email: optStr(normalizedEmail),
         $phone: optStr(undefined),
         $password_hash: TypedValues.utf8(passwordHash),
         $name: TypedValues.utf8(fullName),
@@ -134,7 +220,216 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       }
     );
 
-    return reply.status(201).send({ success: true, data: { id: trainerId, userId, email } });
+    return reply.status(201).send({ success: true, data: { id: trainerId, userId, email: normalizedEmail } });
+  });
+
+  app.post('/trainers/from-user', trainerFromUserOpts, async (request, reply) => {
+    const { user_id, name, city, bio, specializations, titles, photo_url } = request.body as {
+      user_id: string;
+      name?: string;
+      city: string;
+      bio?: string;
+      specializations?: string[];
+      titles?: string[];
+      photo_url?: string;
+    };
+    const driver = await getDriver();
+
+    const userRows = await queryRows(driver,
+      'SELECT id, email, name, role FROM users WHERE id = $id LIMIT 1;',
+      { $id: TypedValues.utf8(user_id) }
+    );
+    if (!userRows.length) return reply.status(404).send({ success: false, error: 'User not found' });
+
+    const user = userRows[0];
+    const currentRole = String(user.role);
+    const fullName = name != null ? String(name) : String(user.name);
+    const now = Date.now();
+
+    const profileRows = await queryRows(driver,
+      'SELECT id, is_active FROM trainers WHERE user_id = $uid LIMIT 10;',
+      { $uid: TypedValues.utf8(user_id) }
+    );
+    const activeProfile = profileRows.find((row) => row.is_active === true);
+    if (activeProfile) {
+      return reply.status(409).send({
+        success: false,
+        error: 'Trainer profile already exists for this user',
+        data: { trainer_id: String(activeProfile.id) },
+      });
+    }
+
+    const inactiveProfile = profileRows.length > 0 ? profileRows[0] : null;
+    const trainerId = inactiveProfile ? String(inactiveProfile.id) : uuidv4();
+
+    if (inactiveProfile) {
+      await execQuery(driver,
+        `UPDATE trainers SET
+           is_active = true,
+           name = $name,
+           city = $city,
+           bio = COALESCE($bio, bio),
+           specializations = COALESCE($specs, specializations),
+           titles = COALESCE($titles, titles),
+           photo_url = COALESCE($photo, photo_url)
+         WHERE id = $id;`,
+        {
+          $id: TypedValues.utf8(trainerId),
+          $name: TypedValues.utf8(fullName),
+          $city: TypedValues.utf8(String(city)),
+          $bio: optStr(bio != null ? String(bio) : undefined),
+          $specs: specializations != null
+            ? TypedValues.json(JSON.stringify(specializations))
+            : optStr(undefined),
+          $titles: titles != null
+            ? TypedValues.json(JSON.stringify(titles))
+            : optStr(undefined),
+          $photo: optStr(photo_url != null ? String(photo_url) : undefined),
+        }
+      );
+    } else {
+      await execQuery(driver,
+        `UPSERT INTO trainers (id, user_id, name, bio, city, specializations, titles, photo_url, rating, reviews_count, is_active, created_at)
+         VALUES ($id, $uid, $name, $bio, $city, $specs, $titles, $photo, $rating, $cnt, $active, $now);`,
+        {
+          $id: TypedValues.utf8(trainerId),
+          $uid: TypedValues.utf8(user_id),
+          $name: TypedValues.utf8(fullName),
+          $bio: optStr(bio != null ? String(bio) : undefined),
+          $city: TypedValues.utf8(String(city)),
+          $specs: TypedValues.json(JSON.stringify(specializations || [])),
+          $titles: TypedValues.json(JSON.stringify(titles || [])),
+          $photo: optStr(photo_url != null ? String(photo_url) : undefined),
+          $rating: TypedValues.double(0.0),
+          $cnt: TypedValues.uint32(0),
+          $active: TypedValues.bool(true),
+          $now: TypedValues.uint64(now),
+        }
+      );
+    }
+
+    const effectiveRole = currentRole === 'admin' ? 'admin' : 'trainer';
+    if (effectiveRole !== currentRole) {
+      await execQuery(driver,
+        'UPDATE users SET role = $role, updated_at = $now WHERE id = $id;',
+        {
+          $role: TypedValues.utf8(effectiveRole),
+          $now: TypedValues.uint64(now),
+          $id: TypedValues.utf8(user_id),
+        }
+      );
+    }
+
+    return reply.status(201).send({
+      success: true,
+      data: {
+        id: trainerId,
+        user_id,
+        email: user.email != null ? String(user.email) : null,
+        role: effectiveRole,
+        reactivated: inactiveProfile !== null,
+      },
+    });
+  });
+
+  app.patch('/trainers/:id/user', trainerRelinkOpts, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { user_id, demote_previous, rename_user } = request.body as {
+      user_id: string;
+      demote_previous?: boolean;
+      rename_user?: boolean;
+    };
+    const driver = await getDriver();
+
+    const trainerRows = await queryRows(driver,
+      'SELECT id, user_id, name FROM trainers WHERE id = $id LIMIT 1;',
+      { $id: TypedValues.utf8(id) }
+    );
+    if (!trainerRows.length) return reply.status(404).send({ success: false, error: 'Trainer not found' });
+
+    const trainer = trainerRows[0];
+    const trainerName = String(trainer.name);
+    const previousUserId = trainer.user_id != null ? String(trainer.user_id) : '';
+
+    const userRows = await queryRows(driver,
+      'SELECT id, role FROM users WHERE id = $id LIMIT 1;',
+      { $id: TypedValues.utf8(user_id) }
+    );
+    if (!userRows.length) return reply.status(404).send({ success: false, error: 'User not found' });
+
+    const targetRole = String(userRows[0].role);
+
+    const linkedRows = await queryRows(driver,
+      'SELECT id FROM trainers WHERE user_id = $uid AND is_active = true LIMIT 10;',
+      { $uid: TypedValues.utf8(user_id) }
+    );
+    const conflicting = linkedRows.find((row) => String(row.id) !== id);
+    if (conflicting) {
+      return reply.status(409).send({
+        success: false,
+        error: 'User is already linked to another trainer profile',
+        data: { trainer_id: String(conflicting.id) },
+      });
+    }
+
+    if (previousUserId === user_id) {
+      return reply.send({
+        success: true,
+        data: { id, user_id, previous_user_id: user_id, changed: false, demoted: false, renamed: false },
+      });
+    }
+
+    const now = Date.now();
+
+    await execQuery(driver, 'UPDATE trainers SET user_id = $uid WHERE id = $id;', {
+      $uid: TypedValues.utf8(user_id),
+      $id: TypedValues.utf8(id),
+    });
+
+    if (targetRole !== 'admin' && targetRole !== 'trainer') {
+      await execQuery(driver, 'UPDATE users SET role = $role, updated_at = $now WHERE id = $id;', {
+        $role: TypedValues.utf8('trainer'),
+        $now: TypedValues.uint64(now),
+        $id: TypedValues.utf8(user_id),
+      });
+    }
+
+    const renamed = rename_user !== false;
+    if (renamed) {
+      await execQuery(driver, 'UPDATE users SET name = $name, updated_at = $now WHERE id = $id;', {
+        $name: TypedValues.utf8(trainerName),
+        $now: TypedValues.uint64(now),
+        $id: TypedValues.utf8(user_id),
+      });
+    }
+
+    let demoted = false;
+    if (demote_previous !== false && previousUserId.length > 0) {
+      const previousRows = await queryRows(driver,
+        'SELECT id, role FROM users WHERE id = $id LIMIT 1;',
+        { $id: TypedValues.utf8(previousUserId) }
+      );
+      const previousRole = previousRows.length > 0 ? String(previousRows[0].role) : null;
+      if (previousRole !== null && previousRole !== 'admin') {
+        const stillLinked = await queryRows(driver,
+          'SELECT id FROM trainers WHERE user_id = $uid AND is_active = true LIMIT 1;',
+          { $uid: TypedValues.utf8(previousUserId) }
+        );
+        if (!stillLinked.length) {
+          await execQuery(driver, 'UPDATE users SET role = $role, updated_at = $now WHERE id = $id;', {
+            $role: TypedValues.utf8('athlete'),
+            $now: TypedValues.uint64(now),
+            $id: TypedValues.utf8(previousUserId),
+          });
+          demoted = true;
+        }
+      }
+    }
+
+    return reply.send({
+      success: true,
+      data: { id, user_id, previous_user_id: previousUserId, changed: true, demoted, renamed },
+    });
   });
 
   app.put('/trainers/:id', { preHandler: requireAdmin }, async (request, reply) => {
@@ -213,10 +508,130 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ success: true, data: { deleted: true } });
   });
 
-  app.get('/users', { preHandler: requireAdmin }, async (request, reply) => {
+  app.patch('/sessions/:id/trainer', sessionTrainerOpts, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { trainer_id, scope } = request.body as { trainer_id: string; scope?: 'single' | 'series' };
     const driver = await getDriver();
-    const rows = await queryRows(driver, 'SELECT id, email, phone, name, city, role, created_at FROM users ORDER BY created_at DESC LIMIT 100;');
-    return reply.send({ success: true, data: { users: rows } });
+
+    const sessionRows = await queryRows(driver,
+      'SELECT id, recurrence_id FROM sessions WHERE id = $id LIMIT 1;',
+      { $id: TypedValues.utf8(id) }
+    );
+    if (!sessionRows.length) return reply.status(404).send({ success: false, error: 'Session not found' });
+
+    const trainerRows = await queryRows(driver, 'SELECT id FROM trainers WHERE id = $id LIMIT 1;', {
+      $id: TypedValues.utf8(trainer_id),
+    });
+    if (!trainerRows.length) return reply.status(404).send({ success: false, error: 'Trainer not found' });
+
+    const recurrenceId = sessionRows[0].recurrence_id ? String(sessionRows[0].recurrence_id) : null;
+
+    if (scope === 'series' && recurrenceId) {
+      const seriesRows = await queryRows(driver,
+        'SELECT id FROM sessions WHERE recurrence_id = $rid;',
+        { $rid: TypedValues.utf8(recurrenceId) }
+      );
+      await execQuery(driver, 'UPDATE sessions SET trainer_id = $tid WHERE recurrence_id = $rid;', {
+        $tid: TypedValues.utf8(trainer_id),
+        $rid: TypedValues.utf8(recurrenceId),
+      });
+      return reply.send({ success: true, data: { updated: seriesRows.length, scope: 'series' } });
+    }
+
+    await execQuery(driver, 'UPDATE sessions SET trainer_id = $tid WHERE id = $id;', {
+      $tid: TypedValues.utf8(trainer_id),
+      $id: TypedValues.utf8(id),
+    });
+    return reply.send({ success: true, data: { updated: 1, scope: 'single' } });
+  });
+
+  app.post('/sessions/reassign-trainer', reassignTrainerOpts, async (request, reply) => {
+    const { from_trainer_id, to_trainer_id, only_upcoming, include_cancelled } = request.body as {
+      from_trainer_id: string;
+      to_trainer_id: string;
+      only_upcoming?: boolean;
+      include_cancelled?: boolean;
+    };
+    if (from_trainer_id === to_trainer_id) {
+      return reply.status(400).send({ success: false, error: 'Trainers must differ' });
+    }
+
+    const driver = await getDriver();
+    const [fromRows, toRows] = await Promise.all([
+      queryRows(driver, 'SELECT id FROM trainers WHERE id = $id LIMIT 1;', { $id: TypedValues.utf8(from_trainer_id) }),
+      queryRows(driver, 'SELECT id FROM trainers WHERE id = $id LIMIT 1;', { $id: TypedValues.utf8(to_trainer_id) }),
+    ]);
+    if (!fromRows.length || !toRows.length) {
+      return reply.status(404).send({ success: false, error: 'Trainer not found' });
+    }
+
+    const onlyUpcoming = only_upcoming !== false;
+    const now = Date.now();
+
+    const conditions = ['trainer_id = $from'];
+    if (onlyUpcoming) conditions.push('start_time >= $now');
+    if (include_cancelled !== true) conditions.push('status = "active"');
+    const where = conditions.join(' AND ');
+
+    const selectParams: Record<string, Ydb.ITypedValue> = { $from: TypedValues.utf8(from_trainer_id) };
+    if (onlyUpcoming) selectParams.$now = TypedValues.uint64(now);
+
+    const matchedRows = await queryRows(driver,
+      `SELECT id FROM sessions WHERE ${where} LIMIT ${MAX_REASSIGN_SESSIONS};`,
+      selectParams
+    );
+
+    const updateParams: Record<string, Ydb.ITypedValue> = { ...selectParams, $to: TypedValues.utf8(to_trainer_id) };
+    await execQuery(driver, `UPDATE sessions SET trainer_id = $to WHERE ${where};`, updateParams);
+
+    return reply.send({
+      success: true,
+      data: { updated: matchedRows.length, truncated: matchedRows.length >= MAX_REASSIGN_SESSIONS },
+    });
+  });
+
+  app.get('/users', { preHandler: requireAdmin }, async (request, reply) => {
+    const { search, role, limit, offset } = request.query as {
+      search?: string;
+      role?: string;
+      limit?: string;
+      offset?: string;
+    };
+    const driver = await getDriver();
+
+    const parsedLimit = Number(limit);
+    const pageSize = Number.isFinite(parsedLimit) && parsedLimit > 0
+      ? Math.min(Math.floor(parsedLimit), MAX_USER_SCAN)
+      : DEFAULT_USER_LIMIT;
+    const parsedOffset = Number(offset);
+    const skip = Number.isFinite(parsedOffset) && parsedOffset > 0 ? Math.floor(parsedOffset) : 0;
+
+    const allowedRoles = ['admin', 'trainer', 'athlete'];
+    const roleFilter = role && allowedRoles.includes(role) ? role : undefined;
+
+    const fields = 'id, email, phone, name, city, role, oauth_provider, avatar_url, created_at';
+    const rows = roleFilter
+      ? await queryRows(driver,
+          `SELECT ${fields} FROM users WHERE role = $role ORDER BY created_at DESC LIMIT ${MAX_USER_SCAN};`,
+          { $role: TypedValues.utf8(roleFilter) }
+        )
+      : await queryRows(driver,
+          `SELECT ${fields} FROM users ORDER BY created_at DESC LIMIT ${MAX_USER_SCAN};`
+        );
+
+    const query = search != null ? String(search).trim().toLowerCase() : '';
+    const matched = query.length > 0
+      ? rows.filter((row) => {
+          const email = row.email != null ? String(row.email).toLowerCase() : '';
+          const name = row.name != null ? String(row.name).toLowerCase() : '';
+          return email.includes(query) || name.includes(query);
+        })
+      : rows;
+
+    return reply.send({
+      success: true,
+      data: { users: matched.slice(skip, skip + pageSize), total: matched.length },
+    });
   });
 
   app.post('/subscriptions', { preHandler: requireAdmin }, async (request, reply) => {

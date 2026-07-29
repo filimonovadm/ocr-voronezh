@@ -53,6 +53,13 @@ export interface AuthResponse {
   token: string;
 }
 
+// GET /admin/users отдаёт массив под ключом `users`, который интерцептор
+// не нормализует — snake_case поля приводим к camelCase вручную в adminApi.
+export interface AdminUser extends User {
+  name?: string;
+  oauthProvider?: string | null;
+}
+
 export interface Trainer {
   id: string;
   firstName: string;
