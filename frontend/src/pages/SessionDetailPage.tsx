@@ -1,5 +1,6 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 import {
   MapPin,
   Clock,
@@ -38,7 +39,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Avatar } from "@/components/ui/Avatar";
 import { StarRating } from "@/components/ui/StarRating";
 import { Badge } from "@/components/ui/Badge";
-import { useAuthStore, useIsAdmin, useIsTrainerOrAdmin } from "@/store/auth";
+import { useAuthStore, useIsAdmin } from "@/store/auth";
 import { GuestBookingModal } from "@/components/GuestBookingModal";
 import { FamilyPickerModal } from "@/components/FamilyPickerModal";
 import { PAYMENT_QR_PAYLOAD } from "@/lib/payment";
@@ -48,7 +49,6 @@ export function SessionDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuthStore();
-  const isTrainerOrAdmin = useIsTrainerOrAdmin();
   const isAdmin = useIsAdmin();
   const [guestModalOpen, setGuestModalOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
@@ -69,10 +69,12 @@ export function SessionDetailPage() {
     enabled: !!id,
   });
 
+  const canManageSession = session?.canManage ?? false;
+
   const { data: participants = [], isLoading: participantsLoading } = useQuery({
     queryKey: ["session-participants", id],
     queryFn: () => trainerApi.sessionParticipants(id),
-    enabled: !!id && isTrainerOrAdmin,
+    enabled: !!id && canManageSession,
   });
 
   const { data: adminTrainers = [] } = useQuery({
@@ -129,7 +131,9 @@ export function SessionDetailPage() {
       setCancelDialogOpen(false);
       navigate(-1);
     },
-    onError: () => toast.error("Не удалось отменить"),
+    onError: (err) => {
+      if (!isAxiosError(err) || !err.response) toast.error("Не удалось отменить тренировку");
+    },
   });
 
   if (isLoading) {
@@ -287,7 +291,7 @@ export function SessionDetailPage() {
         </div>
       )}
 
-      {isTrainerOrAdmin && (
+      {canManageSession && (
         <div className="card-surface p-4 mb-3 animate-fade-up" style={{ animationDelay: "220ms" }}>
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -430,7 +434,7 @@ export function SessionDetailPage() {
         </div>
       )}
 
-      {isTrainerOrAdmin && (
+      {canManageSession && (
         <div className="mb-3 animate-fade-up" style={{ animationDelay: "240ms" }}>
           <button
             onClick={() => setCancelDialogOpen(true)}

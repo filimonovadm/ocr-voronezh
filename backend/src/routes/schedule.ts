@@ -2,7 +2,8 @@ import { FastifyInstance } from 'fastify';
 import { v4 as uuidv4 } from 'uuid';
 import { TypedValues } from 'ydb-sdk';
 import { getDriver } from '../db/client';
-import { requireAuth, requireTrainerOrAdmin, optionalAuth, JwtPayload } from '../middleware/auth';
+import { optionalAuth, JwtPayload } from '../middleware/auth';
+import { requireActor, loadActor, canManageSession, Actor } from '../middleware/authz';
 import { queryRows, execQuery } from '../db/helpers';
 import { optStr } from '../db/params';
 
@@ -13,18 +14,13 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
 
     const driver = await getDriver();
 
-    let resolvedTrainerId = trainer_id;
+    let trainerIdFilter: string[] | undefined;
     if (trainer_id === 'me') {
       const caller = request.user as JwtPayload | undefined;
-      if (caller?.id) {
-        const trainerRows = await queryRows(driver,
-          'SELECT id FROM trainers WHERE user_id = $uid LIMIT 1;',
-          { $uid: TypedValues.utf8(caller.id) }
-        );
-        resolvedTrainerId = trainerRows.length > 0 ? String(trainerRows[0].id) : undefined;
-      } else {
-        resolvedTrainerId = undefined;
-      }
+      const actor = caller?.id ? await loadActor(caller.id, String(caller.role)) : null;
+      trainerIdFilter = actor ? [...actor.trainerIds, actor.userId] : [];
+    } else if (trainer_id) {
+      trainerIdFilter = [trainer_id];
     }
 
     let dayStart: number | undefined;
@@ -53,7 +49,7 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     let filtered = rows;
     if (city) filtered = filtered.filter((r) => String(r.city) === city);
     if (discipline) filtered = filtered.filter((r) => String(r.discipline) === discipline);
-    if (resolvedTrainerId) filtered = filtered.filter((r) => String(r.trainer_id) === resolvedTrainerId);
+    if (trainerIdFilter) filtered = filtered.filter((r) => trainerIdFilter!.includes(String(r.trainer_id)));
     if (difficulty) filtered = filtered.filter((r) => String(r.difficulty) === difficulty);
     if (type) filtered = filtered.filter((r) => String(r.type) === type);
     if (has_spots === 'true') filtered = filtered.filter((r) => Number(r.spots_taken) < Number(r.capacity));
@@ -81,19 +77,27 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     );
     if (!rows.length) return reply.status(404).send({ success: false, error: 'Session not found' });
     const session = rows[0] as Record<string, unknown>;
+    session.can_manage = false;
     if (caller?.id) {
-      const bookingRows = await queryRows(driver,
-        `SELECT id FROM bookings WHERE session_id = $sid AND user_id = $uid AND family_member_id IS NULL AND status = 'booked' LIMIT 1;`,
-        { $sid: TypedValues.utf8(id), $uid: TypedValues.utf8(caller.id) }
-      );
+      const [bookingRows, actor] = await Promise.all([
+        queryRows(driver,
+          `SELECT id FROM bookings WHERE session_id = $sid AND user_id = $uid AND family_member_id IS NULL AND status = 'booked' LIMIT 1;`,
+          { $sid: TypedValues.utf8(id), $uid: TypedValues.utf8(caller.id) }
+        ),
+        loadActor(caller.id, String(caller.role)),
+      ]);
       session.is_user_booked = bookingRows.length > 0;
       session.user_booking_id = bookingRows.length > 0 ? String(bookingRows[0].id) : null;
+      session.can_manage =
+        actor !== null &&
+        (actor.role === 'trainer' || actor.role === 'admin') &&
+        canManageSession(actor, String(session.trainer_id)).ok;
     }
     return reply.send({ success: true, data: session });
   });
 
-  app.post('/', { preHandler: requireTrainerOrAdmin }, async (request, reply) => {
-    const caller = request.user as JwtPayload;
+  app.post('/', { preHandler: requireActor(['trainer', 'admin']) }, async (request, reply) => {
+    const actor = request.actor as Actor;
     const b = request.body as Record<string, unknown>;
     const { type, discipline, difficulty, venue_id, title, description, start_time, duration_minutes, capacity, city, price } = b;
 
@@ -104,14 +108,24 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     const driver = await getDriver();
 
     let resolvedTrainerId: string;
-    if (b.trainer_id && typeof b.trainer_id === 'string') {
+    if (actor.role === 'admin' && typeof b.trainer_id === 'string' && b.trainer_id.length > 0) {
       resolvedTrainerId = b.trainer_id;
+    } else if (actor.primaryTrainerId !== null) {
+      resolvedTrainerId = actor.primaryTrainerId;
     } else {
-      const trainerRows = await queryRows(driver,
-        'SELECT id FROM trainers WHERE user_id = $uid LIMIT 1;',
-        { $uid: TypedValues.utf8(caller.id) }
-      );
-      resolvedTrainerId = trainerRows.length > 0 ? String(trainerRows[0].id) : caller.id;
+      return reply.status(403).send({
+        success: false,
+        code: 'TRAINER_PROFILE_NOT_LINKED',
+        error: 'Ваш аккаунт не привязан к профилю тренера. Обратитесь к администратору.',
+      });
+    }
+
+    const trainerExists = await queryRows(driver,
+      'SELECT id FROM trainers WHERE id = $id LIMIT 1;',
+      { $id: TypedValues.utf8(resolvedTrainerId) }
+    );
+    if (!trainerExists.length) {
+      return reply.status(400).send({ success: false, code: 'TRAINER_NOT_FOUND', error: 'Тренер не найден' });
     }
 
     const recurrenceRaw = b.recurrence as { type: string; days: number[] } | undefined;
@@ -213,29 +227,35 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(201).send({ success: true, data: { id } });
   });
 
-  app.delete('/:id', { preHandler: requireTrainerOrAdmin }, async (request, reply) => {
+  app.delete('/:id', { preHandler: requireActor(['trainer', 'admin']) }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const { scope } = request.query as { scope?: string };
-    const caller = request.user as JwtPayload;
+    const actor = request.actor as Actor;
     const driver = await getDriver();
 
     const sessionRows = await queryRows(driver,
       'SELECT trainer_id, recurrence_id FROM sessions WHERE id = $id LIMIT 1;',
       { $id: TypedValues.utf8(id) }
     );
-    if (!sessionRows.length) return reply.status(404).send({ success: false, error: 'Session not found' });
+    if (!sessionRows.length) {
+      return reply.status(404).send({ success: false, code: 'SESSION_NOT_FOUND', error: 'Тренировка не найдена' });
+    }
 
-    const trainerRows = await queryRows(driver,
-      'SELECT id FROM trainers WHERE user_id = $uid LIMIT 1;',
-      { $uid: TypedValues.utf8(caller.id) }
-    );
-    const callerTrainerId = trainerRows.length > 0 ? String(trainerRows[0].id) : caller.id;
     const sessionTrainerId = String(sessionRows[0].trainer_id);
-    const isOwner = sessionTrainerId === callerTrainerId || sessionTrainerId === caller.id;
-    const isAdmin = caller.role === 'admin';
-
-    if (!isOwner && !isAdmin) {
-      return reply.status(403).send({ success: false, error: 'Forbidden' });
+    const decision = canManageSession(actor, sessionTrainerId);
+    if (!decision.ok) {
+      request.log.warn({
+        event: 'session_manage_denied',
+        code: decision.code,
+        route: 'DELETE /api/schedule/:id',
+        session_id: id,
+        session_trainer_id: sessionTrainerId,
+        caller_user_id: actor.userId,
+        jwt_role: actor.jwtRole,
+        db_role: actor.role,
+        caller_trainer_ids: actor.trainerIds,
+      }, 'session manage denied');
+      return reply.status(decision.status).send({ success: false, code: decision.code, error: decision.error });
     }
 
     const recurrenceId = sessionRows[0].recurrence_id ? String(sessionRows[0].recurrence_id) : null;
@@ -261,28 +281,34 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ success: true, data: { cancelled: 1 } });
   });
 
-  app.get('/:id/participants', { preHandler: requireAuth }, async (request, reply) => {
+  app.get('/:id/participants', { preHandler: requireActor(['trainer', 'admin']) }, async (request, reply) => {
     const { id } = request.params as { id: string };
-    const caller = request.user as JwtPayload;
+    const actor = request.actor as Actor;
     const driver = await getDriver();
 
     const sessionRows = await queryRows(driver,
       'SELECT trainer_id FROM sessions WHERE id = $id LIMIT 1;',
       { $id: TypedValues.utf8(id) }
     );
-    if (!sessionRows.length) return reply.status(404).send({ success: false, error: 'Session not found' });
+    if (!sessionRows.length) {
+      return reply.status(404).send({ success: false, code: 'SESSION_NOT_FOUND', error: 'Тренировка не найдена' });
+    }
 
-    const trainerRows = await queryRows(driver,
-      'SELECT id FROM trainers WHERE user_id = $uid LIMIT 1;',
-      { $uid: TypedValues.utf8(caller.id) }
-    );
-    const callerTrainerId = trainerRows.length > 0 ? String(trainerRows[0].id) : caller.id;
     const sessionTrainerId = String(sessionRows[0].trainer_id);
-    const isOwner = sessionTrainerId === callerTrainerId || sessionTrainerId === caller.id;
-    const isAdmin = caller.role === 'admin';
-
-    if (!isOwner && !isAdmin) {
-      return reply.status(403).send({ success: false, error: 'Forbidden' });
+    const decision = canManageSession(actor, sessionTrainerId);
+    if (!decision.ok) {
+      request.log.warn({
+        event: 'session_manage_denied',
+        code: decision.code,
+        route: 'GET /api/schedule/:id/participants',
+        session_id: id,
+        session_trainer_id: sessionTrainerId,
+        caller_user_id: actor.userId,
+        jwt_role: actor.jwtRole,
+        db_role: actor.role,
+        caller_trainer_ids: actor.trainerIds,
+      }, 'session manage denied');
+      return reply.status(decision.status).send({ success: false, code: decision.code, error: decision.error });
     }
 
     const rows = await queryRows(driver,

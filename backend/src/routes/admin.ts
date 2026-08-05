@@ -426,9 +426,33 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       }
     }
 
+    const affectedRows = await queryRows(driver,
+      'SELECT COUNT(*) AS cnt FROM sessions WHERE trainer_id = $id AND status = "active";',
+      { $id: TypedValues.utf8(id) }
+    );
+    const affectedSessions = affectedRows.length > 0 ? Number(affectedRows[0].cnt) : 0;
+
+    request.log.info({
+      event: 'trainer_relinked',
+      trainer_id: id,
+      previous_user_id: previousUserId.length > 0 ? previousUserId : null,
+      new_user_id: user_id,
+      demoted,
+      renamed,
+      affected_sessions: affectedSessions,
+    }, 'trainer profile relinked to another account');
+
     return reply.send({
       success: true,
-      data: { id, user_id, previous_user_id: previousUserId, changed: true, demoted, renamed },
+      data: {
+        id,
+        user_id,
+        previous_user_id: previousUserId,
+        changed: true,
+        demoted,
+        renamed,
+        affected_sessions: affectedSessions,
+      },
     });
   });
 

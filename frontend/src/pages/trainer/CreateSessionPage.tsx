@@ -1,16 +1,17 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { isAxiosError } from "axios";
 import { Save, RefreshCw } from "lucide-react";
 import { citiesApi, sessionsApi, trainersApi, venuesApi } from "@/api/endpoints";
 import { SESSION_TYPE_LABEL } from "@/lib/utils";
 import type { Difficulty, SessionType } from "@/types";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { useAuthStore } from "@/store/auth";
+import { useAuthStore, useIsAdmin } from "@/store/auth";
 
 const WEEKDAYS = [
   { label: "Пн", value: 0 },
@@ -28,7 +29,7 @@ const schema = z
     type: z.enum(["running", "functional", "ocr", "yoga", "stretching", "strength", "trail", "other"]),
     discipline: z.string().min(1, "Укажите дисциплину"),
     difficulty: z.enum(["light", "medium", "hard"]),
-    trainerId: z.string().min(1, "Выберите тренера"),
+    trainerId: z.string().optional(),
     venueId: z.string().min(1, "Выберите площадку"),
     cityId: z.string().min(1, "Выберите город"),
     startsAt: z.string().min(1, "Укажите дату и время"),
@@ -56,9 +57,14 @@ export function TrainerCreateSessionPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
+  const isAdmin = useIsAdmin();
   const { data: cities = [] } = useQuery({ queryKey: ["cities"], queryFn: citiesApi.list });
   const { data: venues = [] } = useQuery({ queryKey: ["venues"], queryFn: () => venuesApi.list() });
-  const { data: trainers = [] } = useQuery({ queryKey: ["trainers-all"], queryFn: () => trainersApi.list() });
+  const { data: trainers = [] } = useQuery({
+    queryKey: ["trainers-all"],
+    queryFn: () => trainersApi.list(),
+    enabled: isAdmin,
+  });
 
   const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
 
@@ -66,6 +72,7 @@ export function TrainerCreateSessionPage() {
     register,
     handleSubmit,
     setValue,
+    setError,
     watch,
     formState: { errors, isSubmitting },
   } = useForm<Form>({
@@ -91,16 +98,6 @@ export function TrainerCreateSessionPage() {
 
   const isRecurring = watch("isRecurring");
 
-  useEffect(() => {
-    if (!user || trainers.length === 0) return;
-    const self = trainers.find(
-      (t) =>
-        `${t.firstName} ${t.lastName}`.toLowerCase() ===
-        `${user.firstName} ${user.lastName}`.toLowerCase(),
-    );
-    if (self) setValue("trainerId", self.id, { shouldValidate: false });
-  }, [user, trainers, setValue]);
-
   const toggleDay = (day: number) => {
     const next = recurrenceDays.includes(day)
       ? recurrenceDays.filter((d) => d !== day)
@@ -117,7 +114,6 @@ export function TrainerCreateSessionPage() {
         difficulty: values.difficulty,
         title: values.title,
         description: values.description,
-        trainer_id: values.trainerId,
         venue_id: values.venueId,
         city: cities.find((c) => c.id === values.cityId)?.name ?? values.cityId,
         start_time: new Date(values.startsAt).getTime(),
@@ -125,6 +121,9 @@ export function TrainerCreateSessionPage() {
         capacity: values.capacity,
         price: values.price,
       };
+      if (isAdmin && values.trainerId) {
+        payload.trainer_id = values.trainerId;
+      }
       if (values.isRecurring && values.recurrenceDays?.length && values.recurrenceEndDate) {
         payload.recurrence = { type: "weekly", days: values.recurrenceDays };
         payload.recurrence_end_date = values.recurrenceEndDate;
@@ -138,7 +137,9 @@ export function TrainerCreateSessionPage() {
       queryClient.invalidateQueries({ queryKey: ["trainer-sessions"] });
       navigate("/trainer");
     },
-    onError: () => toast.error("Не удалось создать"),
+    onError: (err) => {
+      if (!isAxiosError(err) || !err.response) toast.error("Не удалось создать тренировку");
+    },
   });
 
   const types: SessionType[] = ["running", "functional", "ocr", "yoga", "stretching", "strength", "trail", "other"];
@@ -148,7 +149,16 @@ export function TrainerCreateSessionPage() {
     <div className="page-pad">
       <PageHeader title="Новая тренировка" subtitle="Создание расписания" backTo="/trainer" />
 
-      <form onSubmit={handleSubmit((v) => createMut.mutate(v))} className="space-y-3 animate-fade-up">
+      <form
+        onSubmit={handleSubmit((v) => {
+          if (isAdmin && !v.trainerId) {
+            setError("trainerId", { message: "Выберите тренера" });
+            return;
+          }
+          createMut.mutate(v);
+        })}
+        className="space-y-3 animate-fade-up"
+      >
         <Field label="НАЗВАНИЕ" error={errors.title?.message}>
           <input className="input-base" placeholder="OCR Intensive" {...register("title")} />
         </Field>
@@ -174,14 +184,16 @@ export function TrainerCreateSessionPage() {
           <input className="input-base" placeholder="Бег, OCR, Йога..." {...register("discipline")} />
         </Field>
 
-        <Field label="ТРЕНЕР" error={errors.trainerId?.message}>
-          <select className="input-base appearance-none" {...register("trainerId")}>
-            <option value="">Выберите тренера</option>
-            {trainers.map((t) => (
-              <option key={t.id} value={t.id}>{t.firstName} {t.lastName}</option>
-            ))}
-          </select>
-        </Field>
+        {isAdmin && (
+          <Field label="ТРЕНЕР" error={errors.trainerId?.message}>
+            <select className="input-base appearance-none" {...register("trainerId")}>
+              <option value="">Выберите тренера</option>
+              {trainers.map((t) => (
+                <option key={t.id} value={t.id}>{t.firstName} {t.lastName}</option>
+              ))}
+            </select>
+          </Field>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="ГОРОД">

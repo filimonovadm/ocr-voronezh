@@ -96,6 +96,7 @@ export interface TrainingSession {
   isUserWaitlisted?: boolean;
   userBookingId?: string | null;
   recurrenceId?: string;
+  canManage?: boolean;
 }
 
 export interface Booking {

@@ -53,6 +53,7 @@ function normalizeSession(s: Record<string, unknown>): Record<string, unknown> {
     durationMin: s.duration_minutes ?? s.durationMin,
     bookedCount: s.spots_taken ?? s.bookedCount ?? 0,
     recurrenceId: s.recurrence_id ?? s.recurrenceId ?? undefined,
+    canManage: s.can_manage ?? s.canManage ?? false,
     isUserBooked: s.is_user_booked ?? s.isUserBooked,
     isUserWaitlisted: s.is_user_waitlisted ?? s.isUserWaitlisted,
     userBookingId: s.user_booking_id ?? s.userBookingId ?? null,
@@ -187,8 +188,9 @@ apiClient.interceptors.response.use(
     }
     return response;
   },
-  (error: AxiosError<{ message?: string; error?: string }>) => {
+  (error: AxiosError<{ message?: string; error?: string; code?: string }>) => {
     const status = error.response?.status;
+    const code = error.response?.data?.code;
     const message =
       error.response?.data?.message ||
       error.response?.data?.error ||
@@ -208,6 +210,9 @@ apiClient.interceptors.response.use(
     } else if (status && status >= 500) {
       toast.error("Сервер недоступен. Попробуйте позже.");
     } else if (status && status !== 401) {
+      if (code === "ROLE_STALE_TOKEN") {
+        window.dispatchEvent(new CustomEvent("hl:role-stale"));
+      }
       toast.error(message);
     }
 

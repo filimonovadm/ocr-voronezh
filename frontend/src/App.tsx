@@ -137,6 +137,14 @@ export function App() {
     return () => window.removeEventListener("hl:unauthorized", handleUnauthorized);
   }, [logout, navigate]);
 
+  useEffect(() => {
+    const handleRoleStale = () => {
+      refreshMe();
+    };
+    window.addEventListener("hl:role-stale", handleRoleStale);
+    return () => window.removeEventListener("hl:role-stale", handleRoleStale);
+  }, [refreshMe]);
+
   if (isHydrating) return <FullScreenLoader />;
 
   return (

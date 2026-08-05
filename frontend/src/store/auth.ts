@@ -68,8 +68,11 @@ export const useAuthStore = create<AuthState>()(
           const user = await authApi.me();
           set({ user });
         } catch (err) {
-          const status = (err as { response?: { status?: number } })?.response?.status;
-          if (status === 401) {
+          const response = (err as { response?: { status?: number; data?: { code?: string } } })?.response;
+          const status = response?.status;
+          const isStaleSession =
+            status === 401 || status === 404 || response?.data?.code === "AUTH_USER_NOT_FOUND";
+          if (isStaleSession) {
             set({ user: null, token: null, isAuthenticated: false });
             setToken(null);
           }

@@ -40,6 +40,7 @@ app.register(fastifyCors, {
 });
 
 app.register(fastifyJwt, { secret: JWT_SECRET });
+app.decorateRequest('actor', null);
 
 // Security: DoS/flood protection. Key by verified user id (authenticated), else by IP.
 // A raw token must NOT be trusted as the key: an attacker could rotate it per request
