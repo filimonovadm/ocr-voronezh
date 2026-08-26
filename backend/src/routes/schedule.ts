@@ -33,6 +33,15 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
       dayEnd = d.getTime();
     }
 
+    // The LIMIT below is applied before the JS filters, and past sessions are never
+    // purged - without this cutoff they permanently crowd out future ones.
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const trainerHistoryWindowMs = 30 * 24 * 60 * 60 * 1000;
+    const from =
+      dayStart ??
+      (trainerIdFilter ? todayStart.getTime() - trainerHistoryWindowMs : todayStart.getTime());
+
     const rows = await queryRows(driver,
       `SELECT s.id, s.type, s.discipline, s.difficulty, s.title, s.description,
               s.start_time, s.duration_minutes, s.capacity, s.spots_taken, s.city, s.price, s.status,
@@ -41,9 +50,10 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
        FROM sessions AS s
        LEFT JOIN trainers AS t ON t.id = s.trainer_id
        LEFT JOIN venues AS v ON v.id = s.venue_id
-       WHERE s.status = "active"
+       WHERE s.status = "active" AND s.start_time >= $from
        ORDER BY s.start_time ASC
-       LIMIT 200;`
+       LIMIT 2000;`,
+      { $from: TypedValues.uint64(from) }
     );
 
     let filtered = rows;
