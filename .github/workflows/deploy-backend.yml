@@ -82,6 +82,10 @@ jobs:
           tags: ${{ env.TEST_BACKEND_IMAGE }}:${{ github.sha }},${{ env.TEST_BACKEND_IMAGE }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          # Attestations turn the push into a manifest list, which cr.yandex
+          # rejects with "Cannot read manifest data".
+          provenance: false
+          sbom: false
           outputs: type=docker,dest=/tmp/backend-image.tar
 
       - name: Upload image artifact
