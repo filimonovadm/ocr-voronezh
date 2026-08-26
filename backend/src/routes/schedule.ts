@@ -34,13 +34,11 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     }
 
     // The LIMIT below is applied before the JS filters, and past sessions are never
-    // purged - without this cutoff they permanently crowd out future ones.
+    // purged - without this bounded window they permanently crowd out future ones.
+    const historyWindowMs = 31 * 24 * 60 * 60 * 1000;
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
-    const trainerHistoryWindowMs = 30 * 24 * 60 * 60 * 1000;
-    const from =
-      dayStart ??
-      (trainerIdFilter ? todayStart.getTime() - trainerHistoryWindowMs : todayStart.getTime());
+    const from = dayStart ?? todayStart.getTime() - historyWindowMs;
 
     const rows = await queryRows(driver,
       `SELECT s.id, s.type, s.discipline, s.difficulty, s.title, s.description,
