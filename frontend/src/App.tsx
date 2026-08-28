@@ -1,6 +1,7 @@
-import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Suspense, lazy, useEffect } from "react";
 import { useAuthStore } from "@/store/auth";
+import { ConsentGate } from "@/components/ConsentGate";
 import { MobileShell } from "@/components/layout/MobileShell";
 import { LoginPage } from "@/pages/LoginPage";
 import { SchedulePage } from "@/pages/SchedulePage";
@@ -105,8 +106,10 @@ function RouteFallback() {
 }
 
 export function App() {
-  const { isAuthenticated, isHydrating, logout, token, refreshMe, loginWithToken } = useAuthStore();
+  const { isAuthenticated, isHydrating, logout, token, refreshMe, loginWithToken, user } =
+    useAuthStore();
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     const onResize = () => {
@@ -149,6 +152,14 @@ export function App() {
   }, [refreshMe]);
 
   if (isHydrating) return <FullScreenLoader />;
+
+  // Гейт стоит до <Routes>: OAuth-редирект и логин по паролю приходят разными
+  // путями, общий у них только разрешившийся /auth/me. Исключение для /legal/*
+  // снимать нельзя — иначе документ, который просят подписать, не прочитать.
+  const needsConsent = isAuthenticated && (user?.consents_required?.length ?? 0) > 0;
+  if (needsConsent && !location.pathname.startsWith("/legal/")) {
+    return <ConsentGate />;
+  }
 
   return (
     <Suspense fallback={<RouteFallback />}>

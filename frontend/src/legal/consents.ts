@@ -29,6 +29,18 @@ export function isConsentGranted(
   return record.granted !== false;
 }
 
+export function isConsentCode(code: string): code is ConsentCode {
+  return (CONSENT_CODES as readonly string[]).includes(code);
+}
+
+export function guestBookingConsents(): Array<{
+  code: ConsentCode;
+  version: string;
+  accepted: true;
+}> {
+  return [{ code: "consent-pd", version: currentVersionOf("consent-pd"), accepted: true }];
+}
+
 export function registrationConsents(
   accepted: Record<ConsentCode, boolean>,
 ): Array<{ code: ConsentCode; version: string; accepted: boolean }> {

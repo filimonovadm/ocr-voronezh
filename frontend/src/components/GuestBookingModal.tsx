@@ -2,10 +2,14 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Modal } from "@/components/ui/Modal";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { legalPath } from "@/legal";
+import { guestBookingConsents } from "@/legal/consents";
+import type { RegisterConsent } from "@/api/endpoints";
 
 interface GuestBookingData {
   name: string;
   phone: string;
+  consents: RegisterConsent[];
 }
 
 interface Props {
@@ -19,6 +23,7 @@ export function GuestBookingModal({ open, onClose, onConfirm, isPending }: Props
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [rulesAccepted, setRulesAccepted] = useState(false);
+  const [consentPdAccepted, setConsentPdAccepted] = useState(false);
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
@@ -36,8 +41,8 @@ export function GuestBookingModal({ open, onClose, onConfirm, isPending }: Props
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !phone.trim()) return;
-    onConfirm({ name: name.trim(), phone: phone.trim() });
+    if (!name.trim() || !phone.trim() || !rulesAccepted || !consentPdAccepted) return;
+    onConfirm({ name: name.trim(), phone: phone.trim(), consents: guestBookingConsents() });
   };
 
   const handleClose = () => {
@@ -45,6 +50,7 @@ export function GuestBookingModal({ open, onClose, onConfirm, isPending }: Props
     setName("");
     setPhone("");
     setRulesAccepted(false);
+    setConsentPdAccepted(false);
     onClose();
   };
 
@@ -99,9 +105,33 @@ export function GuestBookingModal({ open, onClose, onConfirm, isPending }: Props
             </>
           }
         />
+        <Checkbox
+          checked={consentPdAccepted}
+          onChange={(e) => setConsentPdAccepted(e.target.checked)}
+          label={
+            <>
+              Даю{" "}
+              <a
+                href={`#${legalPath("consent-pd")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline underline-offset-2 hover:brightness-110"
+                onClick={(e) => e.stopPropagation()}
+              >
+                согласие на обработку персональных данных
+              </a>{" "}
+              — имени и телефона, указанных выше
+              <span className="ml-1.5 inline-block whitespace-nowrap rounded-md bg-primary/15 px-1.5 py-px align-middle text-[10px] font-bold uppercase tracking-wider text-primary">
+                Обязательно
+              </span>
+            </>
+          }
+        />
         <button
           type="submit"
-          disabled={isPending || !name.trim() || !phone.trim() || !rulesAccepted}
+          disabled={
+            isPending || !name.trim() || !phone.trim() || !rulesAccepted || !consentPdAccepted
+          }
           className="btn-success w-full mt-2"
         >
           {isPending ? "Отправляем..." : "Записаться"}

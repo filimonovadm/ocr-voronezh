@@ -19,7 +19,14 @@ import { QRCodeSVG } from "qrcode.react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useState } from "react";
-import { adminApi, bookingsApi, familyApi, sessionsApi, trainerApi } from "@/api/endpoints";
+import {
+  adminApi,
+  bookingsApi,
+  familyApi,
+  sessionsApi,
+  trainerApi,
+  type GuestBookingRequest,
+} from "@/api/endpoints";
 import {
   DIFFICULTY_COLOR,
   DIFFICULTY_LABEL,
@@ -99,7 +106,7 @@ export function SessionDetailPage() {
   });
 
   const bookMut = useMutation({
-    mutationFn: (opts?: { guest?: { name: string; phone: string }; familyMemberId?: string }) =>
+    mutationFn: (opts?: { guest?: GuestBookingRequest; familyMemberId?: string }) =>
       bookingsApi.create(id, opts),
     onSuccess: (b) => {
       toast.success(b.status === "waitlisted" ? "Вы в листе ожидания" : "Запись подтверждена!");

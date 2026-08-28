@@ -201,6 +201,12 @@ export const sessionsApi = {
   },
 };
 
+export interface GuestBookingRequest {
+  name: string;
+  phone: string;
+  consents?: RegisterConsent[];
+}
+
 export const bookingsApi = {
   async my(status?: BookingStatus | "upcoming" | "past" | "waitlisted"): Promise<Booking[]> {
     return withFallback(
@@ -254,7 +260,7 @@ export const bookingsApi = {
 
   async create(
     sessionId: string,
-    options?: { guest?: { name: string; phone: string }; familyMemberId?: string },
+    options?: { guest?: GuestBookingRequest; familyMemberId?: string },
   ): Promise<Booking> {
     const guest = options?.guest;
     const familyMemberId = options?.familyMemberId;
@@ -263,7 +269,13 @@ export const bookingsApi = {
         (
           await apiClient.post<Booking>(`/bookings`, {
             session_id: sessionId,
-            ...(guest ? { guest_name: guest.name, guest_phone: guest.phone } : {}),
+            ...(guest
+              ? {
+                  guest_name: guest.name,
+                  guest_phone: guest.phone,
+                  ...(guest.consents?.length ? { consents: guest.consents } : {}),
+                }
+              : {}),
             ...(familyMemberId ? { family_member_id: familyMemberId } : {}),
           })
         ).data,

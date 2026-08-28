@@ -41,6 +41,14 @@ export interface ConsentRecord {
   granted?: boolean;
 }
 
+// Приходит в `consents_required` из GET /api/auth/me — согласия, которых
+// бэкенду не хватает: OAuth-регистрация, аккаунты старше 152-ФЗ-релиза.
+export interface ConsentRequirement {
+  code: string;
+  subject_key: string;
+  reason?: string;
+}
+
 export interface User {
   id: string;
   email: string;
@@ -54,6 +62,7 @@ export interface User {
   bonusBalance: number;
   createdAt: string;
   consents?: ConsentRecord[];
+  consents_required?: ConsentRequirement[];
 }
 
 export interface AuthResponse {
