@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Users } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { initials } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth";
 import type { FamilyMember } from "@/types";
@@ -38,25 +39,23 @@ export function FamilyPickerModal({ open, members, isPending, onClose, onPick }:
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="h-display text-lg text-ink">Кого записать?</h3>
-        <label className="flex items-start gap-2.5 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={rulesAccepted}
-            onChange={(e) => setRulesAccepted(e.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded border-surface-border accent-primary shrink-0"
-          />
-          <span className="text-xs text-ink-dim leading-relaxed">
-            С{" "}
-            <Link
-              to="/rules"
-              className="text-primary underline underline-offset-2 hover:brightness-110"
-              onClick={(e) => e.stopPropagation()}
-            >
-              правилами посещения
-            </Link>{" "}
-            ознакомлен(а)
-          </span>
-        </label>
+        <Checkbox
+          checked={rulesAccepted}
+          onChange={(e) => setRulesAccepted(e.target.checked)}
+          label={
+            <>
+              С{" "}
+              <Link
+                to="/rules"
+                className="text-primary underline underline-offset-2 hover:brightness-110"
+                onClick={(e) => e.stopPropagation()}
+              >
+                правилами посещения
+              </Link>{" "}
+              ознакомлен(а)
+            </>
+          }
+        />
         <div className="space-y-2">
           <button
             onClick={() => onPick(undefined)}

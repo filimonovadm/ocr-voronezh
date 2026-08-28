@@ -15,6 +15,7 @@ import { cityRoutes } from './routes/cities';
 import { venueRoutes } from './routes/venues';
 import { paymentRoutes } from './routes/payments';
 import { qrRoutes } from './routes/qr';
+import { consentRoutes } from './routes/consents';
 import { closeDriver } from './db/client';
 
 const app = Fastify({
@@ -76,6 +77,7 @@ app.register(cityRoutes, { prefix: '/api/cities' });
 app.register(venueRoutes, { prefix: '/api/venues' });
 app.register(paymentRoutes, { prefix: '/api/payments' });
 app.register(qrRoutes, { prefix: '/api/qr' });
+app.register(consentRoutes, { prefix: '/api/consents' });
 
 app.get('/health', async () => ({ status: 'ok', timestamp: Date.now() }));
 

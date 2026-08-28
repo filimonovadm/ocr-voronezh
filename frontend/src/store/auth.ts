@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { authApi } from "@/api/endpoints";
+import { authApi, type RegisterPayload } from "@/api/endpoints";
 import { setToken } from "@/api/client";
 import type { Role, User } from "@/types";
 
@@ -11,13 +11,7 @@ interface AuthState {
   isHydrating: boolean;
 
   login: (email: string, password: string) => Promise<User>;
-  register: (payload: {
-    email: string;
-    password: string;
-    firstName: string;
-    lastName?: string;
-    cityId?: string;
-  }) => Promise<User>;
+  register: (payload: RegisterPayload) => Promise<User>;
   loginWithToken: (token: string) => Promise<void>;
   logout: () => void;
   refreshMe: () => Promise<void>;

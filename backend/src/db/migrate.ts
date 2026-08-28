@@ -167,6 +167,31 @@ const tables: Record<string, string> = {
       PRIMARY KEY (id)
     );
   `,
+  // 152-FZ consent log. Append-only: never UPDATE/DELETE rows here (see backend/src/services/consents.ts).
+  // PK leads with subject_key (high-entropy) to avoid hot partitions; no secondary index needed since
+  // every read is a range scan on the subject_key prefix. See .agent/tasks/consent/handoff.md.
+  user_consents: `
+    CREATE TABLE user_consents (
+      subject_key Utf8,
+      consent_type Utf8,
+      event_at Uint64,
+      event_id Utf8,
+      action Utf8 NOT NULL,
+      doc_code Utf8 NOT NULL,
+      doc_version Utf8 NOT NULL,
+      doc_hash Utf8 NOT NULL,
+      ui_text_hash Utf8,
+      actor_user_id Utf8,
+      actor_kind Utf8 NOT NULL,
+      channel Utf8 NOT NULL,
+      ip Utf8,
+      user_agent Utf8,
+      expires_at Uint64 NOT NULL,
+      source_ref Utf8,
+      created_at Uint64 NOT NULL,
+      PRIMARY KEY (subject_key, consent_type, event_at, event_id)
+    );
+  `,
 };
 
 async function main(): Promise<void> {

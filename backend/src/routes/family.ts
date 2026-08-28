@@ -4,7 +4,17 @@ import { TypedValues } from 'ydb-sdk';
 import { getDriver } from '../db/client';
 import { requireAuth } from '../middleware/auth';
 import { optStr, optUint32 } from '../db/params';
-import { queryRows, execQuery } from '../db/helpers';
+import { queryRows, execQuery, executeTransaction } from '../db/helpers';
+import {
+  ConsentAcceptance,
+  contextFromRequest,
+  familyMemberSubjectKey,
+  findMissingRequiredConsent,
+  insertConsentRow,
+  isConsentEnforced,
+  resolveConsentEvents,
+  userSubjectKey,
+} from '../services/consents';
 
 export async function familyRoutes(app: FastifyInstance): Promise<void> {
   app.get('/', { preHandler: requireAuth }, async (request, reply) => {
@@ -43,33 +53,76 @@ export async function familyRoutes(app: FastifyInstance): Promise<void> {
           phone: { type: ['string', 'null'], maxLength: 32 },
           relationship: { type: ['string', 'null'], maxLength: 50 },
           birth_year: { type: ['integer', 'null'], minimum: 1900, maximum: 2100 },
+          consents: {
+            type: ['array', 'null'],
+            maxItems: 10,
+            items: {
+              type: 'object',
+              required: ['code', 'version', 'accepted'],
+              properties: {
+                code: { type: 'string', maxLength: 64 },
+                version: { type: 'string', maxLength: 32 },
+                accepted: { type: 'boolean' },
+              },
+            },
+          },
         },
       },
     },
   }, async (request, reply) => {
-    const { name, email, phone, relationship, birth_year } = request.body as {
+    const { name, email, phone, relationship, birth_year, consents } = request.body as {
       name?: string; email?: string; phone?: string; relationship?: string; birth_year?: number;
+      consents?: ConsentAcceptance[] | null;
     };
 
     const driver = await getDriver();
     const id = uuidv4();
     const now = Date.now();
 
+    // pd_processing is attributed to the parent's own subject key even here (not to the child) —
+    // photo_distribution is the one consent type collected on the child's behalf. See
+    // .agent/tasks/consent/handoff.md.
+    const consentContext = contextFromRequest(request, request.user.id, 'legal_representative', 'web_family_add');
+    const resolvedConsents = resolveConsentEvents(
+      consents,
+      (consentType) => (consentType === 'photo_distribution' ? familyMemberSubjectKey(id) : userSubjectKey(request.user.id)),
+      consentContext,
+      now
+    );
+    if (!resolvedConsents.ok) {
+      return reply.status(resolvedConsents.error.status).send(resolvedConsents.error.body);
+    }
+    if (isConsentEnforced()) {
+      const missing = findMissingRequiredConsent(consents);
+      if (missing) {
+        return reply.status(400).send({
+          success: false,
+          error: `Missing required consent: ${missing.code}`,
+          code: 'CONSENT_REQUIRED',
+        });
+      }
+    }
+
     // Standalone profile path: name provided (no email/phone lookup)
     if (name) {
-      await execQuery(driver,
-        `UPSERT INTO family_members (id, owner_user_id, member_user_id, full_name, relationship, birth_year, created_at)
-         VALUES ($id, $owner, $member, $name, $rel, $by, $now);`,
-        {
-          $id: TypedValues.utf8(id),
-          $owner: TypedValues.utf8(request.user.id),
-          $member: TypedValues.utf8(''),
-          $name: TypedValues.utf8(name.trim()),
-          $rel: optStr(relationship),
-          $by: optUint32(birth_year ?? null),
-          $now: TypedValues.uint64(now),
+      await executeTransaction(driver, async (session) => {
+        await session.executeQuery(
+          `UPSERT INTO family_members (id, owner_user_id, member_user_id, full_name, relationship, birth_year, created_at)
+           VALUES ($id, $owner, $member, $name, $rel, $by, $now);`,
+          {
+            $id: TypedValues.utf8(id),
+            $owner: TypedValues.utf8(request.user.id),
+            $member: TypedValues.utf8(''),
+            $name: TypedValues.utf8(name.trim()),
+            $rel: optStr(relationship),
+            $by: optUint32(birth_year ?? null),
+            $now: TypedValues.uint64(now),
+          }
+        );
+        for (const row of resolvedConsents.rows) {
+          await insertConsentRow(session, row);
         }
-      );
+      });
       return reply.status(201).send({ success: true, data: { id } });
     }
 
@@ -87,11 +140,16 @@ export async function familyRoutes(app: FastifyInstance): Promise<void> {
 
     const member_id = String(memberRows[0].id);
 
-    await execQuery(driver,
-      `UPSERT INTO family_members (id, owner_user_id, member_user_id, relationship, created_at)
-       VALUES ($id, $owner, $member, $rel, $now);`,
-      { $id: TypedValues.utf8(id), $owner: TypedValues.utf8(request.user.id), $member: TypedValues.utf8(member_id), $rel: optStr(relationship), $now: TypedValues.uint64(now) }
-    );
+    await executeTransaction(driver, async (session) => {
+      await session.executeQuery(
+        `UPSERT INTO family_members (id, owner_user_id, member_user_id, relationship, created_at)
+         VALUES ($id, $owner, $member, $rel, $now);`,
+        { $id: TypedValues.utf8(id), $owner: TypedValues.utf8(request.user.id), $member: TypedValues.utf8(member_id), $rel: optStr(relationship), $now: TypedValues.uint64(now) }
+      );
+      for (const row of resolvedConsents.rows) {
+        await insertConsentRow(session, row);
+      }
+    });
     return reply.status(201).send({ success: true, data: { id } });
   });
 

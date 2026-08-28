@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
-import { BookOpen, CreditCard, EllipsisVertical, ExternalLink, MessageCircle, Plus, QrCode, Send, Share, Smartphone } from "lucide-react";
+import { BookOpen, ChevronRight, CreditCard, EllipsisVertical, ExternalLink, FileText, MessageCircle, Plus, QrCode, Send, Share, Smartphone } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { PAYMENT_QR_PAYLOAD } from "@/lib/payment";
+import { LEGAL_DOCUMENTS, getLegalMeta, legalPath } from "@/legal";
 
 const CONTACTS = [
   {
@@ -79,6 +80,34 @@ export function InfoPage() {
             </div>
           </div>
         </Link>
+      </div>
+
+      {/* Правовые документы */}
+      <div className="mb-5 animate-fade-up" style={{ animationDelay: "150ms" }}>
+        <div className="section-label mb-3 px-1">ДОКУМЕНТЫ</div>
+        <div className="card-surface divide-y divide-surface-border">
+          {LEGAL_DOCUMENTS.map((doc) => {
+            const meta = getLegalMeta(doc.code);
+            return (
+              <Link
+                key={doc.code}
+                to={legalPath(doc.code)}
+                className="group flex items-center gap-3 p-4 transition hover:bg-surface-hover/40 first:rounded-t-2xl last:rounded-b-2xl"
+              >
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/15">
+                  <FileText className="h-4 w-4 text-primary" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-ink transition group-hover:text-primary">
+                    {meta.linkTitle}
+                  </div>
+                  <div className="mt-0.5 text-xs text-ink-muted">{meta.linkHint}</div>
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" />
+              </Link>
+            );
+          })}
+        </div>
       </div>
 
       {/* Реквизиты */}

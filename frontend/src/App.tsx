@@ -48,6 +48,9 @@ const NotificationsPage = lazy(() =>
 );
 const InfoPage = lazy(() => import("@/pages/InfoPage").then((m) => ({ default: m.InfoPage })));
 const RulesPage = lazy(() => import("@/pages/RulesPage").then((m) => ({ default: m.RulesPage })));
+const LegalDocumentPage = lazy(() =>
+  import("@/pages/LegalDocumentPage").then((m) => ({ default: m.LegalDocumentPage })),
+);
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isHydrating } = useAuthStore();
@@ -178,6 +181,8 @@ export function App() {
           <Route path="news/:id" element={<NewsDetailPage />} />
           <Route path="info" element={<InfoPage />} />
           <Route path="rules" element={<RulesPage />} />
+          <Route path="legal/:code" element={<LegalDocumentPage />} />
+          <Route path="legal/:code/:version" element={<LegalDocumentPage />} />
           <Route
             path="profile"
             element={

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Modal } from "@/components/ui/Modal";
+import { Checkbox } from "@/components/ui/Checkbox";
 
 interface GuestBookingData {
   name: string;
@@ -80,25 +81,24 @@ export function GuestBookingModal({ open, onClose, onConfirm, isPending }: Props
             className="w-full bg-surface-hover border border-surface-border rounded-xl px-4 py-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary transition"
           />
         </div>
-        <label className="flex items-start gap-2.5 mt-1 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={rulesAccepted}
-            onChange={(e) => setRulesAccepted(e.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded border-surface-border accent-primary shrink-0"
-          />
-          <span className="text-xs text-ink-dim leading-relaxed">
-            С{" "}
-            <Link
-              to="/rules"
-              className="text-primary underline underline-offset-2 hover:brightness-110"
-              onClick={(e) => e.stopPropagation()}
-            >
-              правилами посещения
-            </Link>{" "}
-            ознакомлен(а)
-          </span>
-        </label>
+        <Checkbox
+          checked={rulesAccepted}
+          onChange={(e) => setRulesAccepted(e.target.checked)}
+          containerClassName="mt-1"
+          label={
+            <>
+              С{" "}
+              <Link
+                to="/rules"
+                className="text-primary underline underline-offset-2 hover:brightness-110"
+                onClick={(e) => e.stopPropagation()}
+              >
+                правилами посещения
+              </Link>{" "}
+              ознакомлен(а)
+            </>
+          }
+        />
         <button
           type="submit"
           disabled={isPending || !name.trim() || !phone.trim() || !rulesAccepted}

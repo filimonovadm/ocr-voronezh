@@ -5,10 +5,37 @@ import { TypedValues } from 'ydb-sdk';
 import { getDriver } from '../db/client';
 import { requireAuth } from '../middleware/auth';
 import { optStr } from '../db/params';
-import { queryRows, execQuery } from '../db/helpers';
+import { queryRows, execQuery, executeTransaction } from '../db/helpers';
 import { normalizeEmail } from '../utils/email';
+import {
+  ConsentAcceptance,
+  buildConsentsRequired,
+  buildConsentsSummary,
+  contextFromRequest,
+  familyMemberSubjectKey,
+  findMissingRequiredConsent,
+  getCurrentConsents,
+  insertConsentRow,
+  isConsentEnforced,
+  resolveConsentEvents,
+  userSubjectKey,
+} from '../services/consents';
 
 const rateLimit = { max: 10, timeWindow: '1 minute' };
+
+const consentsBodySchema = {
+  type: ['array', 'null'],
+  maxItems: 10,
+  items: {
+    type: 'object',
+    required: ['code', 'version', 'accepted'],
+    properties: {
+      code: { type: 'string', maxLength: 64 },
+      version: { type: 'string', maxLength: 32 },
+      accepted: { type: 'boolean' },
+    },
+  },
+};
 
 const registerOpts = {
   config: { rateLimit },
@@ -22,6 +49,7 @@ const registerOpts = {
         password: { type: 'string', minLength: 8, maxLength: 128 },
         name: { type: 'string', minLength: 1, maxLength: 100 },
         city: { type: ['string', 'null'], maxLength: 100 },
+        consents: consentsBodySchema,
       },
     },
   },
@@ -44,12 +72,13 @@ const loginOpts = {
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post('/register', registerOpts, async (request, reply) => {
-    const { email, phone, password, name, city } = request.body as {
+    const { email, phone, password, name, city, consents } = request.body as {
       email?: string;
       phone?: string;
       password: string;
       name: string;
       city?: string;
+      consents?: ConsentAcceptance[] | null;
     };
 
     const normalizedEmail = normalizeEmail(email);
@@ -72,23 +101,45 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const id = uuidv4();
     const now = Date.now();
 
-    await execQuery(driver,
-      `UPSERT INTO users (id, email, phone, password_hash, name, city, level, avatar_url, role, created_at, updated_at)
-       VALUES ($id, $email, $phone, $password_hash, $name, $city, $level, $avatar_url, $role, $created_at, $updated_at);`,
-      {
-        $id: TypedValues.utf8(id),
-        $email: optStr(normalizedEmail),
-        $phone: optStr(trimmedPhone),
-        $password_hash: TypedValues.utf8(passwordHash),
-        $name: TypedValues.utf8(name),
-        $city: optStr(city),
-        $level: TypedValues.utf8('beginner'),
-        $avatar_url: optStr(null),
-        $role: TypedValues.utf8('athlete'),
-        $created_at: TypedValues.uint64(now),
-        $updated_at: TypedValues.uint64(now),
+    const consentContext = contextFromRequest(request, id, 'self', 'web_register');
+    const resolvedConsents = resolveConsentEvents(consents, () => userSubjectKey(id), consentContext, now);
+    if (!resolvedConsents.ok) {
+      return reply.status(resolvedConsents.error.status).send(resolvedConsents.error.body);
+    }
+
+    if (isConsentEnforced()) {
+      const missing = findMissingRequiredConsent(consents);
+      if (missing) {
+        return reply.status(400).send({
+          success: false,
+          error: `Missing required consent: ${missing.code}`,
+          code: 'CONSENT_REQUIRED',
+        });
       }
-    );
+    }
+
+    await executeTransaction(driver, async (session) => {
+      await session.executeQuery(
+        `UPSERT INTO users (id, email, phone, password_hash, name, city, level, avatar_url, role, created_at, updated_at)
+         VALUES ($id, $email, $phone, $password_hash, $name, $city, $level, $avatar_url, $role, $created_at, $updated_at);`,
+        {
+          $id: TypedValues.utf8(id),
+          $email: optStr(normalizedEmail),
+          $phone: optStr(trimmedPhone),
+          $password_hash: TypedValues.utf8(passwordHash),
+          $name: TypedValues.utf8(name),
+          $city: optStr(city),
+          $level: TypedValues.utf8('beginner'),
+          $avatar_url: optStr(null),
+          $role: TypedValues.utf8('athlete'),
+          $created_at: TypedValues.uint64(now),
+          $updated_at: TypedValues.uint64(now),
+        }
+      );
+      for (const row of resolvedConsents.rows) {
+        await insertConsentRow(session, row);
+      }
+    });
 
     const token = app.jwt.sign({ id, email: normalizedEmail || trimmedPhone, role: 'athlete' }, { expiresIn: '7d' });
     return reply.status(201).send({ success: true, data: { token, user: { id, email: normalizedEmail, phone: trimmedPhone, name, city, role: 'athlete' } } });
@@ -132,7 +183,26 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       { $id: TypedValues.utf8(request.user.id) }
     );
     if (!rows.length) return reply.status(404).send({ success: false, error: 'User not found' });
-    return reply.send({ success: true, data: rows[0] });
+
+    const familyRows = await queryRows(driver,
+      'SELECT id FROM family_members WHERE owner_user_id = $uid;',
+      { $uid: TypedValues.utf8(request.user.id) }
+    );
+    const subjectKeys = [
+      userSubjectKey(request.user.id),
+      ...familyRows.map((r) => familyMemberSubjectKey(String(r.id))),
+    ];
+    const now = Date.now();
+    const currentConsents = await getCurrentConsents(driver, subjectKeys);
+
+    return reply.send({
+      success: true,
+      data: {
+        ...rows[0],
+        consents: buildConsentsSummary(currentConsents, now),
+        consents_required: buildConsentsRequired(currentConsents, request.user.id, now),
+      },
+    });
   });
 
   app.put('/me', { preHandler: requireAuth }, async (request, reply) => {

@@ -12,11 +12,22 @@ import {
   Calendar,
   Star,
   MapPin,
+  AlertTriangle,
+  FileText,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/auth";
-import { familyApi, bookingsApi } from "@/api/endpoints";
-import type { Booking } from "@/types";
+import { familyApi, bookingsApi, consentsApi } from "@/api/endpoints";
+import type { Booking, FamilyMember } from "@/types";
+import {
+  LEGAL_DOCUMENTS,
+  currentVersionOf,
+  getLegalMeta,
+  legalPath,
+  type ConsentCode,
+} from "@/legal";
+import { familyMemberSubjectKey, isConsentGranted, userSubjectKey } from "@/legal/consents";
+import { Checkbox } from "@/components/ui/Checkbox";
 import {
   cn,
   DIFFICULTY_COLOR,
@@ -111,6 +122,8 @@ export function ProfilePage() {
         )}
       </Section>
 
+      <ConsentsSection family={family} />
+
       <BookingsSection />
 
       <button
@@ -169,9 +182,175 @@ function AddBtn({ onClick }: { onClick: () => void }) {
   );
 }
 
+function ConsentSwitch({
+  id,
+  checked,
+  disabled,
+  onToggle,
+  title,
+  description,
+}: {
+  id: string;
+  checked: boolean;
+  disabled: boolean;
+  onToggle: (next: boolean) => void;
+  title: string;
+  description: React.ReactNode;
+}) {
+  const labelId = `${id}-label`;
+  const descriptionId = `${id}-description`;
+
+  return (
+    <div className="flex items-start gap-4">
+      <div className="min-w-0 flex-1">
+        <div id={labelId} className="text-sm font-semibold text-ink">
+          {title}
+        </div>
+        <p id={descriptionId} className="mt-0.5 text-xs leading-relaxed text-ink-muted">
+          {description}
+        </p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-labelledby={labelId}
+        aria-describedby={descriptionId}
+        disabled={disabled}
+        onClick={() => onToggle(!checked)}
+        className={cn(
+          "relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-colors duration-200",
+          "before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-['']",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+          "focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+          "disabled:cursor-not-allowed disabled:opacity-50",
+          checked
+            ? "bg-gradient-primary border-primary/60 shadow-glow-sm"
+            : "bg-surface-hover border-surface-border",
+        )}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "absolute top-1/2 h-[18px] w-[18px] -translate-y-1/2 rounded-full bg-white transition-transform duration-200",
+            checked ? "translate-x-[23px]" : "translate-x-[3px]",
+          )}
+          style={{ left: 0 }}
+        />
+      </button>
+    </div>
+  );
+}
+
+function ConsentsSection({ family }: { family: FamilyMember[] }) {
+  const { user, refreshMe } = useAuthStore();
+  const [overrides, setOverrides] = useState<Record<string, boolean>>({});
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const [bundleStale, setBundleStale] = useState(false);
+
+  if (!user) return null;
+
+  const consentKey = (code: ConsentCode, subjectKey: string) => `${code}|${subjectKey}`;
+
+  const isGranted = (code: ConsentCode, subjectKey: string) =>
+    overrides[consentKey(code, subjectKey)] ?? isConsentGranted(user.consents, code, subjectKey);
+
+  async function toggle(code: ConsentCode, subjectKey: string, next: boolean) {
+    const key = consentKey(code, subjectKey);
+    setPendingKey(key);
+    try {
+      await consentsApi.set({
+        code,
+        subject_key: subjectKey,
+        action: next ? "grant" : "withdraw",
+        version: currentVersionOf(code),
+      });
+      setOverrides((prev) => ({ ...prev, [key]: next }));
+      setBundleStale(false);
+      toast.success(next ? "Согласие сохранено" : "Согласие отозвано");
+      refreshMe();
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 409) setBundleStale(true);
+    } finally {
+      setPendingKey(null);
+    }
+  }
+
+  const marketingSubject = userSubjectKey(user.id);
+
+  return (
+    <Section title="СОГЛАСИЯ" delay={220}>
+      {bundleStale && (
+        <div className="card-surface mb-2 flex items-start gap-3 border-warning/40 bg-warning/10 p-4">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+          <div className="min-w-0 text-xs leading-relaxed text-ink-dim">
+            <span className="font-bold text-warning">Документы обновились.</span> Перезагрузите
+            страницу, чтобы согласиться с актуальной редакцией.
+          </div>
+        </div>
+      )}
+
+      <div className="card-surface divide-y divide-surface-border">
+        <div className="p-4">
+          <ConsentSwitch
+            id="consent-marketing"
+            checked={isGranted("consent-marketing", marketingSubject)}
+            disabled={pendingKey === consentKey("consent-marketing", marketingSubject)}
+            onToggle={(next) => toggle("consent-marketing", marketingSubject, next)}
+            title="Рекламные рассылки"
+            description="Новости, акции и спецпредложения о тренировках и мероприятиях."
+          />
+        </div>
+
+        <div className="p-4">
+          <div className="section-label mb-3">Фото и видео детей</div>
+          {family.length === 0 ? (
+            <p className="text-xs leading-relaxed text-ink-muted">
+              Добавьте ребёнка в разделе «Семья» — согласие на съёмку настраивается для каждого
+              отдельно.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {family.map((member) => {
+                const subject = familyMemberSubjectKey(member.id);
+                return (
+                  <ConsentSwitch
+                    key={member.id}
+                    id={`consent-photo-${member.id}`}
+                    checked={isGranted("consent-photo", subject)}
+                    disabled={pendingKey === consentKey("consent-photo", subject)}
+                    onToggle={(next) => toggle("consent-photo", subject, next)}
+                    title={member.name}
+                    description="Публикация фотографий и видеозаписей с тренировок и соревнований."
+                  />
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 p-4">
+          {LEGAL_DOCUMENTS.map((doc) => (
+            <Link
+              key={doc.code}
+              to={legalPath(doc.code)}
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ink-dim transition hover:text-primary"
+            >
+              <FileText className="h-3 w-3 text-primary" />
+              {getLegalMeta(doc.code).linkTitle}
+            </Link>
+          ))}
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 function AddFamilyModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [loading, setLoading] = useState(false);
+  const [photoConsent, setPhotoConsent] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -183,7 +362,18 @@ function AddFamilyModal({ onClose, onSuccess }: { onClose: () => void; onSuccess
     const birth_year = birthYearStr ? parseInt(birthYearStr, 10) : undefined;
     setLoading(true);
     try {
-      await familyApi.add({ name, relationship, birth_year });
+      await familyApi.add({
+        name,
+        relationship,
+        birth_year,
+        consents: [
+          {
+            code: "consent-photo",
+            version: currentVersionOf("consent-photo"),
+            accepted: photoConsent,
+          },
+        ],
+      });
       toast.success("Участник добавлен");
       onSuccess();
     } catch {
@@ -218,6 +408,30 @@ function AddFamilyModal({ onClose, onSuccess }: { onClose: () => void; onSuccess
             <label className="section-label block mb-1.5">Год рождения</label>
             <input name="birthYear" type="number" min={1900} max={2100} className="input-base" placeholder="2016" />
           </div>
+
+          <div className="rounded-xl2 border border-surface-border bg-surface-raised/60 p-3.5">
+            <Checkbox
+              checked={photoConsent}
+              onChange={(e) => setPhotoConsent(e.target.checked)}
+              label={
+                <>
+                  Даю{" "}
+                  <a
+                    href={`#${legalPath("consent-photo")}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary underline underline-offset-2 hover:brightness-110"
+                  >
+                    согласие на обработку и распространение фотографий и видеозаписей
+                  </a>{" "}
+                  с изображением ребёнка, сделанных во время тренировок и спортивных мероприятий
+                  Оператора.
+                </>
+              }
+              description="Необязательно. Можно изменить позже в разделе «Согласия»."
+            />
+          </div>
+
           <button type="submit" disabled={loading} className="btn-primary w-full mt-2">
             {loading ? "Сохранение..." : "Добавить"}
           </button>

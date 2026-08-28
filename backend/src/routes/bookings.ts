@@ -5,6 +5,15 @@ import { getDriver } from '../db/client';
 import { requireAuth } from '../middleware/auth';
 
 import { queryRows, execQuery, normalizeRows } from '../db/helpers';
+import {
+  ConsentAcceptance,
+  contextFromRequest,
+  findMissingRequiredConsent,
+  insertConsentRows,
+  isConsentEnforced,
+  phoneSubjectKey,
+  resolveConsentEvents,
+} from '../services/consents';
 
 async function tryAuth(request: FastifyRequest): Promise<{ id: string; email: string; role: string } | null> {
   try {
@@ -35,16 +44,30 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
           family_member_id: { type: ['string', 'null'], maxLength: 36 },
           guest_name: { type: ['string', 'null'], maxLength: 100 },
           guest_phone: { type: ['string', 'null'], maxLength: 32 },
+          consents: {
+            type: ['array', 'null'],
+            maxItems: 10,
+            items: {
+              type: 'object',
+              required: ['code', 'version', 'accepted'],
+              properties: {
+                code: { type: 'string', maxLength: 64 },
+                version: { type: 'string', maxLength: 32 },
+                accepted: { type: 'boolean' },
+              },
+            },
+          },
         },
       },
     },
   }, async (request, reply) => {
-    const { session_id, for_user_id, family_member_id, guest_name, guest_phone } = request.body as {
+    const { session_id, for_user_id, family_member_id, guest_name, guest_phone, consents } = request.body as {
       session_id: string;
       for_user_id?: string;
       family_member_id?: string;
       guest_name?: string;
       guest_phone?: string;
+      consents?: ConsentAcceptance[] | null;
     };
     if (!session_id) return reply.status(400).send({ success: false, error: 'session_id required' });
 
@@ -59,6 +82,30 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
 
     const driver = await getDriver();
     const bookingId = uuidv4();
+
+    // Consent recording for guest bookings: a separate, non-transactional query, written BEFORE
+    // any booking logic. Deliberately NOT folded into the withSession block below that does the
+    // read-modify-write over sessions.spots_taken — that block has a known pre-existing oversell
+    // race (see AGENTS.md Security Notes) and widening its window is out of scope here.
+    if (isGuest) {
+      const now = Date.now();
+      const consentContext = contextFromRequest(request, null, 'guest', 'web_guest_booking', bookingId);
+      const resolvedConsents = resolveConsentEvents(consents, () => phoneSubjectKey(guest_phone!), consentContext, now);
+      if (!resolvedConsents.ok) {
+        return reply.status(resolvedConsents.error.status).send(resolvedConsents.error.body);
+      }
+      if (isConsentEnforced()) {
+        const missing = findMissingRequiredConsent(consents);
+        if (missing) {
+          return reply.status(400).send({
+            success: false,
+            error: `Missing required consent: ${missing.code}`,
+            code: 'CONSENT_REQUIRED',
+          });
+        }
+      }
+      await insertConsentRows(driver, resolvedConsents.rows);
+    }
     const booker_id = isGuest ? `guest:${bookingId}` : authUser.id;
     const target_user_id = isGuest ? booker_id : (for_user_id || authUser.id);
 

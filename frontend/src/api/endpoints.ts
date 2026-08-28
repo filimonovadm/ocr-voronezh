@@ -1,4 +1,5 @@
 import { apiClient } from "./client";
+import type { ConsentMutation } from "@/legal/consents";
 import type {
   AdminStats,
   AdminUser,
@@ -53,6 +54,21 @@ function delay(ms = 250) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+export interface RegisterConsent {
+  code: string;
+  version: string;
+  accepted: boolean;
+}
+
+export interface RegisterPayload {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName?: string;
+  cityId?: string;
+  consents?: RegisterConsent[];
+}
+
 export const authApi = {
   async login(email: string, password: string): Promise<AuthResponse> {
     if (USE_MOCK) {
@@ -65,13 +81,7 @@ export const authApi = {
     }
     return (await apiClient.post<AuthResponse>("/auth/login", { email, password })).data;
   },
-  async register(payload: {
-    email: string;
-    password: string;
-    firstName: string;
-    lastName?: string;
-    cityId?: string;
-  }): Promise<AuthResponse> {
+  async register(payload: RegisterPayload): Promise<AuthResponse> {
     if (USE_MOCK) {
       await delay(400);
       const user: User = {
@@ -89,6 +99,7 @@ export const authApi = {
       password: payload.password,
       name: [payload.firstName, payload.lastName].filter(Boolean).join(" "),
       city: payload.cityId,
+      ...(payload.consents ? { consents: payload.consents } : {}),
     })).data;
   },
   async me(): Promise<User> {
@@ -396,7 +407,12 @@ export const familyApi = {
       async () => (USE_MOCK ? MOCK_FAMILY : []),
     );
   },
-  async add(payload: { name: string; relationship?: string; birth_year?: number }): Promise<{ id: string }> {
+  async add(payload: {
+    name: string;
+    relationship?: string;
+    birth_year?: number;
+    consents?: RegisterConsent[];
+  }): Promise<{ id: string }> {
     return withFallback(
       async () => (await apiClient.post<{ success: boolean; data: { id: string } }>("/family", payload)).data.data,
       async () => {
@@ -410,6 +426,16 @@ export const familyApi = {
       async () => { await apiClient.delete(`/family/${id}`); },
       async () => { await delay(300); },
     );
+  },
+};
+
+export const consentsApi = {
+  async set(payload: ConsentMutation): Promise<void> {
+    if (USE_MOCK) {
+      await delay(250);
+      return;
+    }
+    await apiClient.post("/consents", payload);
   },
 };
 

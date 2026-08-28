@@ -34,6 +34,13 @@ export interface Venue {
   address: string;
 }
 
+export interface ConsentRecord {
+  code: string;
+  subject_key: string;
+  version?: string;
+  granted?: boolean;
+}
+
 export interface User {
   id: string;
   email: string;
@@ -46,6 +53,7 @@ export interface User {
   balance: number;
   bonusBalance: number;
   createdAt: string;
+  consents?: ConsentRecord[];
 }
 
 export interface AuthResponse {
