@@ -52,7 +52,25 @@ async function findBookableSessionId(token: string): Promise<string | null> {
   return null;
 }
 
+// The consent gate replaces every page while a required consent is missing, so
+// any UI test would otherwise see the gate instead of the page under test. The
+// seeded athlete predates the consent feature and has no consent on record.
+async function ensureConsents(token: string) {
+  const ctx = await playwrightRequest.newContext();
+  const headers = { 'X-Auth-Token': token };
+  const me = await (await ctx.get(`${BACKEND}/api/auth/me`, { headers })).json();
+  const required: { code: string; subject_key: string }[] = me.data?.consents_required ?? [];
+  for (const { code, subject_key } of required) {
+    await ctx.post(`${BACKEND}/api/consents`, {
+      headers,
+      data: { code, subject_key, action: 'grant' },
+    });
+  }
+  await ctx.dispose();
+}
+
 async function login(page: Parameters<typeof test>[1] extends (args: { page: infer P }) => unknown ? P : never) {
+  await ensureConsents(await getAthleteToken());
   await page.goto('/#/login');
   await page.locator('input[type="email"]').fill(ATHLETE_EMAIL);
   await page.locator('input[type="password"]').fill(ATHLETE_PASSWORD);
