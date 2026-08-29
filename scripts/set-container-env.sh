@@ -96,7 +96,10 @@ DEPLOY=(
   --image "$(printf '%s' "$REVISION_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["image"]["image_url"])')"
   --service-account-id "$(printf '%s' "$REVISION_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["service_account_id"])')"
   --cores "$(printf '%s' "$REVISION_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["resources"]["cores"])')"
-  --memory "$(printf '%s' "$REVISION_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["resources"]["memory"])')"
+  # yc does not read a bare number as bytes, so the byte count from the API has
+  # to be handed back with an explicit unit or it lands outside the valid range.
+  --memory "$(printf '%s' "$REVISION_JSON" | python3 -c 'import sys,json;print(int(json.load(sys.stdin)["resources"]["memory"])//1048576, "MB", sep="")')"
+  --core-fraction "$(printf '%s' "$REVISION_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["resources"].get("core_fraction", 100))')"
   --concurrency "$(printf '%s' "$REVISION_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["concurrency"])')"
   --execution-timeout "$(printf '%s' "$REVISION_JSON" | python3 -c 'import sys,json;print(json.load(sys.stdin)["execution_timeout"])')"
   "${ARGS[@]}"
@@ -110,4 +113,9 @@ fi
 
 echo
 echo "Deploying new revision..."
-"${DEPLOY[@]}"
+# On success yc dumps the whole revision, secrets included, so stdout is dropped
+# and only the new revision id is echoed. Failures still surface through stderr.
+"${DEPLOY[@]}" >/dev/null
+echo "done: $("${YC[@]}" serverless container revision list \
+  --container-id "$CONTAINER_ID" --format json \
+  | python3 -c 'import sys,json; rs=json.load(sys.stdin); print(sorted(rs, key=lambda r: r["created_at"])[-1]["id"])')"
