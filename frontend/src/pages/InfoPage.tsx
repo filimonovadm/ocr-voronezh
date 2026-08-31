@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { BookOpen, ChevronRight, CreditCard, EllipsisVertical, ExternalLink, FileText, MessageCircle, Plus, QrCode, Send, Share, Smartphone } from "lucide-react";
+import { BookOpen, ChevronRight, CreditCard, EllipsisVertical, ExternalLink, FileText, Plus, QrCode, Send, Share, Smartphone } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { PAYMENT_QR_PAYLOAD } from "@/lib/payment";
 import { LEGAL_DOCUMENTS, getLegalMeta, legalPath } from "@/legal";
@@ -11,12 +11,7 @@ const CONTACTS = [
     icon: ExternalLink,
   },
   {
-    label: "VK Hero League",
-    url: "https://vk.ru/heroleaguetraining_vrn",
-    icon: MessageCircle,
-  },
-  {
-    label: "Telegram Hero League",
+    label: "Telegram чат",
     url: "https://t.me/heroleaguetraining_vrn",
     icon: Send,
   },
