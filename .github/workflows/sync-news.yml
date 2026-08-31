@@ -1,0 +1,68 @@
+# t.me is unreachable from Yandex Cloud serverless containers: the connection
+# hangs until the 30s execution timeout kills the request. The runner fetches
+# and parses the channel instead, then pushes ready posts to /sync/internal.
+name: Sync News
+
+on:
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync-test:
+    name: Sync news (test)
+    runs-on: ubuntu-latest
+    environment: test
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Push Telegram posts
+        run: node dist/tools/pushTelegramNews.js
+        env:
+          TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
+          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
+          INGEST_URL: https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net/api/news/sync/internal
+
+  sync-prod:
+    name: Sync news (prod)
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Push Telegram posts
+        run: node dist/tools/pushTelegramNews.js
+        env:
+          TG_CHANNEL: ${{ secrets.TG_CHANNEL }}
+          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
+          INGEST_URL: https://api.ocr-voronezh.ru/api/news/sync/internal

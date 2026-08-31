@@ -5,56 +5,36 @@ import { getDriver } from '../db/client';
 import { requireAdmin, requireTrainerOrAdmin, JwtPayload } from '../middleware/auth';
 import { queryRows, execQuery } from '../db/helpers';
 import { optStr } from '../db/params';
+import {
+  fetchTelegramHtml,
+  parseTelegramPosts,
+  PhaseLogger,
+  TelegramFetchError,
+  TelegramPost,
+} from '../lib/telegram';
 
-const TG_CHANNEL = process.env.TG_CHANNEL || 'heroleaguetraining_vrn';
+const TG_CHANNEL = process.env.TG_CHANNEL || '';
 const INGEST_SECRET = process.env.INGEST_SECRET || '';
+
+const MAX_INGEST_POSTS = 50;
+const MAX_TG_ID_LENGTH = 32;
+const MAX_TEXT_LENGTH = 8000;
+const MAX_IMAGE_URL_LENGTH = 1000;
 
 type SyncResult =
   | { ok: true; synced: number; total: number }
   | { ok: false; status: number; error: string };
 
-async function runTelegramSync(): Promise<SyncResult> {
-  const url = `https://t.me/s/${TG_CHANNEL}`;
-  let html = '';
-  let lastErr: unknown;
-
-  // Retry: t.me intermittently drops the first fetch on a cold container.
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const res = await fetch(url, {
-        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; HeroLeague/1.0)' },
-        redirect: 'follow',
-      });
-      html = await res.text();
-      lastErr = undefined;
-      break;
-    } catch (e) {
-      lastErr = e;
-      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
-    }
-  }
-
-  if (lastErr) {
-    return { ok: false, status: 502, error: `Failed to fetch Telegram: ${(lastErr as Error).message}` };
-  }
-
-  if (!html.includes('tgme_widget_message_wrap')) {
-    return {
-      ok: false,
-      status: 422,
-      error: 'Telegram web preview is disabled for this channel. Enable "Public Preview" in channel settings, or provide TG_API_ID/TG_API_HASH/TG_SESSION env vars for MTProto access.',
-    };
-  }
-
-  const posts = parseTelegramPosts(html);
-  if (!posts.length) {
-    return { ok: true, synced: 0, total: 0 };
-  }
+async function upsertPosts(posts: TelegramPost[], log?: PhaseLogger): Promise<{ synced: number; total: number }> {
+  if (!posts.length) return { synced: 0, total: 0 };
 
   const driver = await getDriver();
+  const readStartedAt = Date.now();
   const existing = await queryRows(driver, 'SELECT source_id FROM news WHERE source_id IS NOT NULL;');
   const existingIds = new Set(existing.map((r) => String(r.source_id)));
+  log?.info({ phase: 'db_read', ms: Date.now() - readStartedAt, known: existingIds.size });
 
+  const writeStartedAt = Date.now();
   let synced = 0;
   for (const post of posts) {
     const sourceId = `tg:${post.tg_id}`;
@@ -69,7 +49,7 @@ async function runTelegramSync(): Promise<SyncResult> {
         $id: TypedValues.utf8(id),
         $title: TypedValues.utf8(firstLine),
         $body: TypedValues.utf8(post.text),
-        $image_url: optStr(undefined),
+        $image_url: optStr(post.image_url),
         $type: TypedValues.utf8('news'),
         $city: optStr(''),
         $pub: TypedValues.uint64(post.published_at),
@@ -79,52 +59,78 @@ async function runTelegramSync(): Promise<SyncResult> {
     );
     synced++;
   }
+  log?.info({ phase: 'db_write', ms: Date.now() - writeStartedAt, synced, skipped: posts.length - synced });
 
-  return { ok: true, synced, total: posts.length };
+  return { synced, total: posts.length };
 }
 
-function parseTelegramPosts(html: string): Array<{
-  tg_id: string;
-  text: string;
-  image_url: string | null;
-  published_at: number;
-}> {
-  const posts: Array<{ tg_id: string; text: string; image_url: string | null; published_at: number }> = [];
-  const parts = html.split('tgme_widget_message_wrap');
-
-  for (let i = 1; i < parts.length; i++) {
-    const chunk = parts[i];
-
-    const idM = chunk.match(/data-post="[^/]+\/(\d+)"/);
-    if (!idM) continue;
-    const tg_id = idM[1];
-
-    const textM = chunk.match(/class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/);
-    let text = '';
-    if (textM) {
-      text = textM[1]
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<[^>]+>/g, '')
-        .replace(/&amp;/g, '&')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'")
-        .trim();
-    }
-
-    if (!text) continue;
-
-    const dateM = chunk.match(/<time[^>]+datetime="([^"]+)"/);
-    const published_at = dateM ? new Date(dateM[1]).getTime() : Date.now();
-
-    const photoM = chunk.match(/tgme_widget_message_photo_wrap[^>]+style="[^"]*background-image:url\('([^']+)'\)/);
-    const image_url = photoM ? photoM[1] : null;
-
-    posts.push({ tg_id, text, image_url, published_at });
+async function runTelegramSync(log?: PhaseLogger): Promise<SyncResult> {
+  if (!TG_CHANNEL) {
+    return { ok: false, status: 503, error: 'Telegram sync is not configured: TG_CHANNEL is not set' };
   }
 
-  return posts;
+  let html: string;
+  try {
+    html = await fetchTelegramHtml(TG_CHANNEL, { logger: log });
+  } catch (e) {
+    const status = e instanceof TelegramFetchError ? e.status : 502;
+    return { ok: false, status, error: e instanceof Error ? e.message : String(e) };
+  }
+
+  const parseStartedAt = Date.now();
+  const posts = parseTelegramPosts(html);
+  log?.info({ phase: 'parse', ms: Date.now() - parseStartedAt, parsed: posts.length });
+
+  const { synced, total } = await upsertPosts(posts, log);
+  return { ok: true, synced, total };
+}
+
+type IngestBody = {
+  posts?: unknown;
+  messages?: Array<{ details?: { payload?: string } }>;
+};
+
+// Hand-rolled instead of a route JSON Schema because this endpoint must keep
+// accepting the unrelated Yandex Cloud timer body shape ({messages:[...]}).
+function validateIngestPosts(raw: unknown): { ok: true; posts: TelegramPost[] } | { ok: false; error: string } {
+  if (!Array.isArray(raw)) {
+    return { ok: false, error: 'posts must be an array' };
+  }
+  if (raw.length > MAX_INGEST_POSTS) {
+    return { ok: false, error: `posts must contain at most ${MAX_INGEST_POSTS} items` };
+  }
+
+  const posts: TelegramPost[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (typeof item !== 'object' || item === null) {
+      return { ok: false, error: `posts[${i}] must be an object` };
+    }
+    const { tg_id, text, image_url, published_at } = item as Record<string, unknown>;
+
+    if (typeof tg_id !== 'string' || !tg_id || tg_id.length > MAX_TG_ID_LENGTH) {
+      return { ok: false, error: `posts[${i}].tg_id must be a non-empty string of at most ${MAX_TG_ID_LENGTH} chars` };
+    }
+    if (typeof text !== 'string' || !text || text.length > MAX_TEXT_LENGTH) {
+      return { ok: false, error: `posts[${i}].text must be a non-empty string of at most ${MAX_TEXT_LENGTH} chars` };
+    }
+    if (image_url !== null && image_url !== undefined
+      && (typeof image_url !== 'string' || image_url.length > MAX_IMAGE_URL_LENGTH)) {
+      return { ok: false, error: `posts[${i}].image_url must be null or a string of at most ${MAX_IMAGE_URL_LENGTH} chars` };
+    }
+    if (typeof published_at !== 'number' || !Number.isInteger(published_at) || published_at < 0) {
+      return { ok: false, error: `posts[${i}].published_at must be a non-negative integer timestamp` };
+    }
+
+    posts.push({
+      tg_id,
+      text,
+      image_url: typeof image_url === 'string' ? image_url : null,
+      published_at,
+    });
+  }
+
+  return { ok: true, posts };
 }
 
 export async function newsRoutes(app: FastifyInstance): Promise<void> {
@@ -224,8 +230,8 @@ export async function newsRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ success: true });
   });
 
-  app.post('/sync/telegram', { preHandler: requireAdmin }, async (_request, reply) => {
-    const result = await runTelegramSync();
+  app.post('/sync/telegram', { preHandler: requireAdmin }, async (request, reply) => {
+    const result = await runTelegramSync(request.log);
     if (!result.ok) {
       return reply.status(result.status).send({ success: false, error: result.error });
     }
@@ -239,14 +245,25 @@ export async function newsRoutes(app: FastifyInstance): Promise<void> {
       return reply.status(503).send({ success: false, error: 'Internal sync is not configured' });
     }
     const header = request.headers['x-ingest-secret'];
-    const body = request.body as { messages?: Array<{ details?: { payload?: string } }> } | undefined;
+    const body = request.body as IngestBody | undefined;
     const payload = body?.messages?.[0]?.details?.payload;
     const provided = typeof header === 'string' ? header : typeof payload === 'string' ? payload : undefined;
     if (provided !== INGEST_SECRET) {
       return reply.status(401).send({ success: false, error: 'Unauthorized' });
     }
 
-    const result = await runTelegramSync();
+    // Push mode: the caller already fetched and parsed the channel, so nothing
+    // outbound happens here. t.me is unreachable from this container.
+    if (body?.posts !== undefined) {
+      const validated = validateIngestPosts(body.posts);
+      if (!validated.ok) {
+        return reply.status(400).send({ success: false, error: validated.error });
+      }
+      const { synced, total } = await upsertPosts(validated.posts, request.log);
+      return reply.send({ success: true, data: { synced, total } });
+    }
+
+    const result = await runTelegramSync(request.log);
     if (!result.ok) {
       return reply.status(result.status).send({ success: false, error: result.error });
     }
