@@ -7,9 +7,10 @@ import { optStr, optUint32 } from '../db/params';
 import { queryRows, execQuery, executeTransaction } from '../db/helpers';
 import {
   ConsentAcceptance,
+  buildConsentsRequired,
   contextFromRequest,
   familyMemberSubjectKey,
-  findMissingRequiredConsent,
+  getCurrentConsents,
   insertConsentRow,
   isConsentEnforced,
   resolveConsentEvents,
@@ -92,12 +93,16 @@ export async function familyRoutes(app: FastifyInstance): Promise<void> {
     if (!resolvedConsents.ok) {
       return reply.status(resolvedConsents.error.status).send(resolvedConsents.error.body);
     }
+    // Намеренно НЕ findMissingRequiredConsent(consents), как в /auth/register и гостевой брони:
+    // там сохранённого состояния ещё нет, а здесь pd_processing родителя уже в реестре, и форма
+    // добавления родственника шлёт только photo_distribution — проверка тела отвергала бы всё.
     if (isConsentEnforced()) {
-      const missing = findMissingRequiredConsent(consents);
-      if (missing) {
+      const currentConsents = await getCurrentConsents(driver, [userSubjectKey(request.user.id)]);
+      const stillRequired = buildConsentsRequired(currentConsents, request.user.id, now);
+      if (stillRequired.length > 0) {
         return reply.status(400).send({
           success: false,
-          error: `Missing required consent: ${missing.code}`,
+          error: `Missing required consent: ${stillRequired[0].code}`,
           code: 'CONSENT_REQUIRED',
         });
       }
