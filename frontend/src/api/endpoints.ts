@@ -172,6 +172,18 @@ export const sessionsApi = {
     await apiClient.delete(`/schedule/${id}`, { params: { scope } });
   },
 
+  async update(
+    id: string,
+    payload: Record<string, unknown>,
+    scope: "single" | "series",
+  ): Promise<{ updated: number; promoted: number }> {
+    return (
+      await apiClient.patch<{ updated: number; promoted: number }>(`/schedule/${id}`, payload, {
+        params: { scope },
+      })
+    ).data;
+  },
+
   async create(payload: Record<string, unknown>): Promise<TrainingSession> {
     return withFallback(
       async () => (await apiClient.post<TrainingSession>("/schedule", payload)).data,

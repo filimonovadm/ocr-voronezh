@@ -1,11 +1,71 @@
 import { FastifyInstance } from 'fastify';
 import { v4 as uuidv4 } from 'uuid';
-import { TypedValues } from 'ydb-sdk';
+import { TypedValues, Ydb } from 'ydb-sdk';
 import { getDriver } from '../db/client';
 import { optionalAuth, JwtPayload } from '../middleware/auth';
 import { requireActor, loadActor, canManageSession, Actor } from '../middleware/authz';
 import { queryRows, execQuery } from '../db/helpers';
+import { promoteOldestWaitlisted } from '../db/waitlist';
 import { optStr } from '../db/params';
+
+const SESSION_TYPES = ['running', 'functional', 'ocr', 'yoga', 'stretching', 'strength', 'trail', 'other'];
+const DIFFICULTIES = ['light', 'medium', 'hard'];
+
+const EDITABLE_SESSION_FIELDS = [
+  'title',
+  'description',
+  'type',
+  'discipline',
+  'difficulty',
+  'venue_id',
+  'city',
+  'start_time',
+  'duration_minutes',
+  'capacity',
+  'price',
+] as const;
+
+type EditableSessionField = (typeof EDITABLE_SESSION_FIELDS)[number];
+
+function sessionFieldValue(field: EditableSessionField, value: unknown): Ydb.ITypedValue {
+  switch (field) {
+    case 'description':
+      return optStr(value != null ? String(value) : undefined);
+    case 'start_time':
+    case 'price':
+      return TypedValues.uint64(Number(value));
+    case 'duration_minutes':
+    case 'capacity':
+      return TypedValues.uint32(Number(value));
+    default:
+      return TypedValues.utf8(String(value));
+  }
+}
+
+const patchSessionSchema = {
+  querystring: {
+    type: 'object',
+    properties: { scope: { type: 'string', enum: ['single', 'series'] } },
+  },
+  body: {
+    type: 'object',
+    additionalProperties: false,
+    minProperties: 1,
+    properties: {
+      title: { type: 'string', minLength: 3, maxLength: 200 },
+      description: { type: ['string', 'null'], maxLength: 4000 },
+      type: { type: 'string', enum: SESSION_TYPES },
+      discipline: { type: 'string', minLength: 1, maxLength: 100 },
+      difficulty: { type: 'string', enum: DIFFICULTIES },
+      venue_id: { type: 'string', minLength: 1, maxLength: 100 },
+      city: { type: 'string', minLength: 1, maxLength: 100 },
+      start_time: { type: 'integer', minimum: 1 },
+      duration_minutes: { type: 'integer', minimum: 15, maximum: 360 },
+      capacity: { type: 'integer', minimum: 1, maximum: 200 },
+      price: { type: 'integer', minimum: 0 },
+    },
+  },
+};
 
 export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
   app.get('/', { preHandler: optionalAuth }, async (request, reply) => {
@@ -86,6 +146,13 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     if (!rows.length) return reply.status(404).send({ success: false, error: 'Session not found' });
     const session = rows[0] as Record<string, unknown>;
     session.can_manage = false;
+
+    const waitlistRows = await queryRows(driver,
+      `SELECT COUNT(*) AS cnt FROM bookings WHERE session_id = $sid AND status = "waitlisted";`,
+      { $sid: TypedValues.utf8(id) }
+    );
+    session.waitlist_count = waitlistRows.length ? Number(waitlistRows[0].cnt) || 0 : 0;
+
     if (caller?.id) {
       const [bookingRows, actor] = await Promise.all([
         queryRows(driver,
@@ -233,6 +300,98 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
       }
     );
     return reply.status(201).send({ success: true, data: { id } });
+  });
+
+  app.patch('/:id', { preHandler: requireActor(['trainer', 'admin']), schema: patchSessionSchema }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const { scope } = request.query as { scope?: string };
+    const actor = request.actor as Actor;
+    const body = request.body as Record<string, unknown>;
+    const driver = await getDriver();
+
+    const sessionRows = await queryRows(driver,
+      'SELECT trainer_id, recurrence_id FROM sessions WHERE id = $id LIMIT 1;',
+      { $id: TypedValues.utf8(id) }
+    );
+    if (!sessionRows.length) {
+      return reply.status(404).send({ success: false, code: 'SESSION_NOT_FOUND', error: 'Тренировка не найдена' });
+    }
+
+    const sessionTrainerId = String(sessionRows[0].trainer_id);
+    const decision = canManageSession(actor, sessionTrainerId);
+    if (!decision.ok) {
+      request.log.warn({
+        event: 'session_manage_denied',
+        code: decision.code,
+        route: 'PATCH /api/schedule/:id',
+        session_id: id,
+        session_trainer_id: sessionTrainerId,
+        caller_user_id: actor.userId,
+        jwt_role: actor.jwtRole,
+        db_role: actor.role,
+        caller_trainer_ids: actor.trainerIds,
+      }, 'session manage denied');
+      return reply.status(decision.status).send({ success: false, code: decision.code, error: decision.error });
+    }
+
+    const updates = EDITABLE_SESSION_FIELDS.filter((field) => body[field] !== undefined);
+    if (!updates.length) {
+      return reply.status(400).send({ success: false, code: 'NO_FIELDS', error: 'Нечего изменять' });
+    }
+
+    if (updates.includes('venue_id')) {
+      const venueRows = await queryRows(driver, 'SELECT id FROM venues WHERE id = $vid LIMIT 1;', {
+        $vid: TypedValues.utf8(String(body.venue_id)),
+      });
+      if (!venueRows.length) {
+        return reply.status(400).send({ success: false, code: 'VENUE_NOT_FOUND', error: 'Площадка не найдена' });
+      }
+    }
+
+    const recurrenceId = sessionRows[0].recurrence_id ? String(sessionRows[0].recurrence_id) : null;
+    const targets = scope === 'series' && recurrenceId
+      ? await queryRows(driver,
+          `SELECT id, capacity, spots_taken FROM sessions WHERE recurrence_id = $rid AND status = "active";`,
+          { $rid: TypedValues.utf8(recurrenceId) }
+        )
+      : await queryRows(driver,
+          'SELECT id, capacity, spots_taken FROM sessions WHERE id = $id LIMIT 1;',
+          { $id: TypedValues.utf8(id) }
+        );
+
+    const newCapacity = updates.includes('capacity') ? Number(body.capacity) : null;
+    if (newCapacity !== null) {
+      const minCapacity = targets.reduce((max, row) => Math.max(max, Number(row.spots_taken)), 0);
+      if (newCapacity < minCapacity) {
+        return reply.status(409).send({
+          success: false,
+          code: 'CAPACITY_BELOW_BOOKED',
+          error: `Нельзя установить лимит меньше числа записавшихся (${minCapacity})`,
+          data: { min_capacity: minCapacity },
+        });
+      }
+    }
+
+    const setClause = updates.map((field) => `${field} = $${field}`).join(', ');
+    const fieldParams: Record<string, Ydb.ITypedValue> = {};
+    for (const field of updates) {
+      fieldParams[`$${field}`] = sessionFieldValue(field, body[field]);
+    }
+
+    let promoted = 0;
+    for (const row of targets) {
+      const targetId = String(row.id);
+      await execQuery(driver,
+        `UPDATE sessions SET ${setClause} WHERE id = $id;`,
+        { ...fieldParams, $id: TypedValues.utf8(targetId) }
+      );
+      if (newCapacity !== null) {
+        const freedSpots = newCapacity - Number(row.spots_taken);
+        promoted += await promoteOldestWaitlisted(driver, targetId, freedSpots);
+      }
+    }
+
+    return reply.send({ success: true, data: { updated: targets.length, promoted } });
   });
 
   app.delete('/:id', { preHandler: requireActor(['trainer', 'admin']) }, async (request, reply) => {

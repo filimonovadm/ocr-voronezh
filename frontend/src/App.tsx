@@ -23,6 +23,9 @@ const AdminDashboard = lazy(() =>
 const CreateSessionPage = lazy(() =>
   import("@/pages/admin/CreateSessionPage").then((m) => ({ default: m.CreateSessionPage })),
 );
+const EditSessionPage = lazy(() =>
+  import("@/pages/admin/EditSessionPage").then((m) => ({ default: m.EditSessionPage })),
+);
 const CreateTrainerPage = lazy(() =>
   import("@/pages/admin/CreateTrainerPage").then((m) => ({ default: m.CreateTrainerPage })),
 );
@@ -236,6 +239,7 @@ export function App() {
           }
         >
           <Route path="sessions/new" element={<CreateSessionPage />} />
+          <Route path="sessions/:id/edit" element={<EditSessionPage />} />
         </Route>
 
         <Route

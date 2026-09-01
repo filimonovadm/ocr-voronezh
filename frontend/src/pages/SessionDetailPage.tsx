@@ -12,6 +12,7 @@ import {
   Mail,
   QrCode,
   RefreshCw,
+  Pencil,
   Trash2,
   UserCog,
 } from "lucide-react";
@@ -442,13 +443,20 @@ export function SessionDetailPage() {
       )}
 
       {canManageSession && (
-        <div className="mb-3 animate-fade-up" style={{ animationDelay: "240ms" }}>
+        <div className="mb-3 grid grid-cols-2 gap-2 animate-fade-up" style={{ animationDelay: "240ms" }}>
+          <button
+            onClick={() => navigate(`/trainer-area/sessions/${session.id}/edit`)}
+            className="py-2.5 rounded-xl border border-surface-border text-ink text-sm font-semibold flex items-center justify-center gap-2 hover:bg-surface-hover transition"
+          >
+            <Pencil className="h-4 w-4" />
+            Редактировать
+          </button>
           <button
             onClick={() => setCancelDialogOpen(true)}
-            className="w-full py-2.5 rounded-xl border border-danger/40 text-danger text-sm font-semibold flex items-center justify-center gap-2 hover:bg-danger/5 transition"
+            className="py-2.5 rounded-xl border border-danger/40 text-danger text-sm font-semibold flex items-center justify-center gap-2 hover:bg-danger/5 transition"
           >
             <Trash2 className="h-4 w-4" />
-            Отменить тренировку
+            Отменить
           </button>
         </div>
       )}

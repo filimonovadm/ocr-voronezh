@@ -52,6 +52,7 @@ function normalizeSession(s: Record<string, unknown>): Record<string, unknown> {
     startsAt: s.start_time ? new Date(Number(s.start_time)).toISOString() : s.startsAt,
     durationMin: s.duration_minutes ?? s.durationMin,
     bookedCount: s.spots_taken ?? s.bookedCount ?? 0,
+    waitlistCount: s.waitlist_count ?? s.waitlistCount ?? 0,
     recurrenceId: s.recurrence_id ?? s.recurrenceId ?? undefined,
     canManage: s.can_manage ?? s.canManage ?? false,
     isUserBooked: s.is_user_booked ?? s.isUserBooked,
