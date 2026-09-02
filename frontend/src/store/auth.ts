@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { authApi, type RegisterPayload } from "@/api/endpoints";
+import { authApi, type RegisterPayload, type UpdateProfilePayload } from "@/api/endpoints";
 import { setToken } from "@/api/client";
 import type { Role, User } from "@/types";
 
@@ -15,12 +15,13 @@ interface AuthState {
   loginWithToken: (token: string) => Promise<void>;
   logout: () => void;
   refreshMe: () => Promise<void>;
+  updateProfile: (payload: UpdateProfilePayload) => Promise<void>;
   setHydrated: () => void;
 }
 
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       user: null,
       token: null,
       isAuthenticated: false,
@@ -71,6 +72,15 @@ export const useAuthStore = create<AuthState>()(
             setToken(null);
           }
         }
+      },
+
+      async updateProfile(payload) {
+        await authApi.updateMe(payload);
+        const current = get().user;
+        if (!current) return;
+        set({
+          user: { ...current, firstName: payload.firstName, lastName: payload.lastName ?? "" },
+        });
       },
 
       setHydrated() {

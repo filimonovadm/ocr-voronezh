@@ -36,7 +36,7 @@ function normalizeUser(raw: Record<string, unknown>): Record<string, unknown> {
   return {
     ...raw,
     firstName: parts[0] ?? "",
-    lastName: (parts.slice(1).join(" ") || parts[0]) ?? "",
+    lastName: parts.slice(1).join(" "),
     avatarUrl: raw.avatar_url ?? raw.avatarUrl ?? null,
     createdAt: raw.created_at ?? raw.createdAt ?? "",
     balance: raw.balance ?? 0,

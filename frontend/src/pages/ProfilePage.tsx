@@ -14,6 +14,7 @@ import {
   MapPin,
   AlertTriangle,
   FileText,
+  Pencil,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuthStore } from "@/store/auth";
@@ -53,6 +54,7 @@ export function ProfilePage() {
   });
 
   const [showAddFamily, setShowAddFamily] = useState(false);
+  const [showEditName, setShowEditName] = useState(false);
 
   async function handleRemoveFamily(id: string) {
     try {
@@ -72,7 +74,7 @@ export function ProfilePage() {
         <Avatar firstName={user.firstName} lastName={user.lastName} size={64} />
         <div className="flex-1 min-w-0">
           <div className="h-display text-xl text-ink leading-tight">
-            {user.firstName} {user.lastName}
+            {`${user.firstName} ${user.lastName}`.trim() || "Без имени"}
           </div>
           <div className="text-xs text-ink-dim mt-0.5 truncate">{user.email}</div>
           {user.phone && <div className="text-xs text-ink-muted mt-0.5">{user.phone}</div>}
@@ -85,6 +87,13 @@ export function ProfilePage() {
             </Link>
           )}
         </div>
+        <button
+          onClick={() => setShowEditName(true)}
+          aria-label="Редактировать имя и фамилию"
+          className="h-9 w-9 shrink-0 rounded-full bg-surface-hover border border-surface-border flex items-center justify-center text-ink-dim hover:text-primary hover:border-primary/40 transition"
+        >
+          <Pencil className="h-4 w-4" />
+        </button>
       </div>
 
       <Section title="СЕМЬЯ" delay={200} action={<AddBtn onClick={() => setShowAddFamily(true)} />}>
@@ -138,6 +147,8 @@ export function ProfilePage() {
         <LogOut className="inline-block h-4 w-4 mr-2" />
         Выйти из аккаунта
       </button>
+
+      {showEditName && <EditNameModal onClose={() => setShowEditName(false)} />}
 
       {showAddFamily && (
         <AddFamilyModal onClose={() => setShowAddFamily(false)} onSuccess={() => {
@@ -344,6 +355,94 @@ function ConsentsSection({ family }: { family: FamilyMember[] }) {
         </div>
       </div>
     </Section>
+  );
+}
+
+const MAX_FULL_NAME_LENGTH = 100;
+
+function EditNameModal({ onClose }: { onClose: () => void }) {
+  const { user, updateProfile } = useAuthStore();
+  const [firstName, setFirstName] = useState(user?.firstName ?? "");
+  const [lastName, setLastName] = useState(user?.lastName ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const first = firstName.trim().replace(/\s+/g, " ");
+    const last = lastName.trim().replace(/\s+/g, " ");
+
+    if (!first) {
+      setError("Укажите имя");
+      return;
+    }
+    // Имя и фамилия хранятся на бэкенде одной строкой и разделяются по первому
+    // пробелу, поэтому имя должно быть одним словом.
+    if (first.includes(" ")) {
+      setError("Имя должно быть одним словом");
+      return;
+    }
+    if (`${first} ${last}`.trim().length > MAX_FULL_NAME_LENGTH) {
+      setError(`Имя и фамилия вместе — не длиннее ${MAX_FULL_NAME_LENGTH} символов`);
+      return;
+    }
+
+    setError(null);
+    setSaving(true);
+    try {
+      await updateProfile({ firstName: first, lastName: last || undefined });
+      toast.success("Данные обновлены");
+      onClose();
+    } catch {
+      setError("Не удалось сохранить. Попробуйте ещё раз");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Имя и фамилия">
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div>
+          <label htmlFor="profile-first-name" className="section-label block mb-1.5">
+            Имя *
+          </label>
+          <input
+            id="profile-first-name"
+            value={firstName}
+            onChange={(e) => setFirstName(e.target.value)}
+            autoFocus
+            maxLength={50}
+            className="input-base"
+            placeholder="Иван"
+          />
+        </div>
+        <div>
+          <label htmlFor="profile-last-name" className="section-label block mb-1.5">
+            Фамилия
+          </label>
+          <input
+            id="profile-last-name"
+            value={lastName}
+            onChange={(e) => setLastName(e.target.value)}
+            maxLength={50}
+            className="input-base"
+            placeholder="Петров"
+          />
+        </div>
+
+        {error && <div className="text-xs text-danger">{error}</div>}
+
+        <div className="grid grid-cols-2 gap-2 pt-2">
+          <button type="button" onClick={onClose} className="btn-ghost">
+            Отмена
+          </button>
+          <button type="submit" disabled={saving} className="btn-primary">
+            {saving ? "Сохранение..." : "Сохранить"}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

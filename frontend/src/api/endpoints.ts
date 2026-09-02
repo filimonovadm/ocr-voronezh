@@ -69,6 +69,11 @@ export interface RegisterPayload {
   consents?: RegisterConsent[];
 }
 
+export interface UpdateProfilePayload {
+  firstName: string;
+  lastName?: string;
+}
+
 export const authApi = {
   async login(email: string, password: string): Promise<AuthResponse> {
     if (USE_MOCK) {
@@ -105,6 +110,15 @@ export const authApi = {
   async me(): Promise<User> {
     if (USE_MOCK) return MOCK_USER;
     return (await apiClient.get<User>("/auth/me")).data;
+  },
+  async updateMe(payload: UpdateProfilePayload): Promise<void> {
+    if (USE_MOCK) {
+      await delay(300);
+      return;
+    }
+    await apiClient.put("/auth/me", {
+      name: [payload.firstName, payload.lastName].filter(Boolean).join(" "),
+    });
   },
 };
 
