@@ -115,12 +115,6 @@ export function NewsDetailPage() {
         </div>
       </div>
 
-      {item.imageUrl && (
-        <div className="overflow-hidden rounded-2xl mb-4 animate-fade-up" style={{ animationDelay: "30ms" }}>
-          <img src={item.imageUrl} alt="" className="w-full object-cover" />
-        </div>
-      )}
-
       <div className="card-surface p-5 animate-fade-up" style={{ animationDelay: "60ms" }}>
         <Markdown content={item.body} />
       </div>
