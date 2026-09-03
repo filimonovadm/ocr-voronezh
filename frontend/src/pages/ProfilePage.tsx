@@ -275,6 +275,7 @@ function AvatarUploader({
         type="file"
         accept="image/*"
         tabIndex={-1}
+        aria-hidden="true"
         className="sr-only"
         onChange={handleFileChange}
       />

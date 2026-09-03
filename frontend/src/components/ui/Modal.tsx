@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -26,8 +27,12 @@ export function Modal({ open, onClose, title, children, className }: Props) {
 
   if (!open) return null;
 
-  return (
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center animate-fade-in">
+  // Порталим в body: анимация animate-fade-up стоит на половине страниц и держит
+  // transform после завершения (fill-mode both), а любой transform делает элемент
+  // containing block для position: fixed. Без портала оверлей схлопывается до
+  // размеров анимированного родителя, и модалка уезжает за экран.
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 animate-fade-in">
       <button
         onClick={onClose}
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
@@ -35,7 +40,7 @@ export function Modal({ open, onClose, title, children, className }: Props) {
       />
       <div
         className={cn(
-          "relative w-full max-w-[480px] mx-auto bg-surface-card border-t border-surface-border sm:border rounded-t-3xl sm:rounded-3xl shadow-card animate-scale-in",
+          "relative w-full max-w-[480px] mx-auto max-h-[92dvh] overflow-y-auto overscroll-contain bg-surface-card border-t border-surface-border sm:border rounded-t-3xl sm:rounded-3xl shadow-card animate-scale-in",
           className,
         )}
       >
@@ -50,6 +55,7 @@ export function Modal({ open, onClose, title, children, className }: Props) {
         </div>
         <div className="p-5 pt-2">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -267,7 +267,7 @@ export function AvatarCropModal({ file, onCancel, onSubmit }: Props) {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
-        className="relative mx-auto aspect-square w-full max-w-[288px] touch-none select-none overflow-hidden rounded-2xl border border-surface-border bg-black/50 cursor-grab active:cursor-grabbing"
+        className="relative mx-auto aspect-square w-full max-w-[min(288px,52dvh)] touch-none select-none overflow-hidden rounded-2xl border border-surface-border bg-black/50 cursor-grab active:cursor-grabbing"
       >
         <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
         {!decoded && (
@@ -304,7 +304,7 @@ export function AvatarCropModal({ file, onCancel, onSubmit }: Props) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 pt-4">
+      <div className="sticky bottom-0 -mx-5 -mb-5 grid grid-cols-2 gap-2 border-t border-surface-border bg-surface-card px-5 pb-5 pt-4">
         <button type="button" onClick={onCancel} disabled={saving} className="btn-ghost">
           Отмена
         </button>
