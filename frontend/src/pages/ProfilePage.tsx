@@ -1,7 +1,9 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useRef } from "react";
+import { useCallback, useState, useRef } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
+  Camera,
+  Loader2,
   LogOut,
   Plus,
   Shield,
@@ -36,6 +38,8 @@ import {
   formatDateTime,
   formatTime,
 } from "@/lib/utils";
+import { validateAvatarFile } from "@/lib/image";
+import { AvatarCropModal } from "@/components/AvatarCropModal";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { SkeletonList } from "@/components/ui/Skeleton";
@@ -71,7 +75,11 @@ export function ProfilePage() {
   return (
     <div className="page-pad">
       <div className="flex items-start gap-4 mb-5 animate-fade-up">
-        <Avatar firstName={user.firstName} lastName={user.lastName} size={64} />
+        <AvatarUploader
+          firstName={user.firstName}
+          lastName={user.lastName}
+          avatarUrl={user.avatarUrl}
+        />
         <div className="flex-1 min-w-0">
           <div className="h-display text-xl text-ink leading-tight">
             {`${user.firstName} ${user.lastName}`.trim() || "Без имени"}
@@ -155,6 +163,144 @@ export function ProfilePage() {
           queryClient.invalidateQueries({ queryKey: ["family"] });
           setShowAddFamily(false);
         }} />
+      )}
+    </div>
+  );
+}
+
+function AvatarUploader({
+  firstName,
+  lastName,
+  avatarUrl,
+}: {
+  firstName: string;
+  lastName: string;
+  avatarUrl?: string;
+}) {
+  const { uploadAvatar, removeAvatar } = useAuthStore();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [showActions, setShowActions] = useState(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+
+  const hasAvatar = Boolean(avatarUrl);
+
+  function openPicker() {
+    setShowActions(false);
+    inputRef.current?.click();
+  }
+
+  function handleTrigger() {
+    if (busy) return;
+    if (hasAvatar) setShowActions(true);
+    else openPicker();
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    // Reset early so picking the same file twice still fires onChange.
+    e.target.value = "";
+    if (!file) return;
+
+    const validationError = validateAvatarFile(file);
+    if (validationError) {
+      toast.error(validationError);
+      return;
+    }
+    setPendingFile(file);
+  }
+
+  const handleCropped = useCallback(
+    async (blob: Blob) => {
+      setBusy(true);
+      try {
+        await uploadAvatar(blob);
+        toast.success("Фото обновлено");
+        setPendingFile(null);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Не удалось загрузить фото");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [uploadAvatar],
+  );
+
+  const handleCropCancel = useCallback(() => setPendingFile(null), []);
+
+  async function handleRemove() {
+    setShowActions(false);
+    setBusy(true);
+    try {
+      await removeAvatar();
+      toast.success("Фото удалено");
+    } catch {
+      toast.error("Не удалось удалить фото");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="shrink-0">
+      <button
+        type="button"
+        onClick={handleTrigger}
+        disabled={busy}
+        aria-busy={busy}
+        aria-label={hasAvatar ? "Изменить или удалить фото профиля" : "Загрузить фото профиля"}
+        className={cn(
+          "relative block rounded-full transition active:scale-95",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+          "focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
+          busy && "cursor-wait",
+        )}
+      >
+        <Avatar firstName={firstName} lastName={lastName} src={avatarUrl} size={64} />
+        {busy && (
+          <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/60">
+            <Loader2 className="h-5 w-5 animate-spin text-white" />
+          </span>
+        )}
+        <span
+          aria-hidden
+          className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-gradient-primary border-2 border-bg shadow-glow-sm"
+        >
+          <Camera className="h-3 w-3 text-white" />
+        </span>
+      </button>
+
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        tabIndex={-1}
+        className="sr-only"
+        onChange={handleFileChange}
+      />
+
+      <Modal open={showActions} onClose={() => setShowActions(false)} title="Фото профиля">
+        <div className="space-y-2">
+          <button type="button" onClick={openPicker} className="btn-primary w-full">
+            Загрузить новое
+          </button>
+          <button
+            type="button"
+            onClick={handleRemove}
+            className="btn-ghost w-full text-danger border-danger/30 hover:bg-danger/10"
+          >
+            <Trash2 className="inline-block h-4 w-4 mr-2" />
+            Удалить фото
+          </button>
+        </div>
+      </Modal>
+
+      {pendingFile && (
+        <AvatarCropModal
+          file={pendingFile}
+          onCancel={handleCropCancel}
+          onSubmit={handleCropped}
+        />
       )}
     </div>
   );

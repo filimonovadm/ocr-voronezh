@@ -117,7 +117,10 @@ heroleaguetraining/
 POST /api/auth/login            # {email, password} → {token, user}
 POST /api/auth/register         # {name?, email, password, city?} → {token, user}
 GET  /api/auth/me               # X-Auth-Token → user
-GET  /api/auth/google           # → redirect to Google OAuth
+POST /api/auth/me/avatar        # multipart/form-data, field "file" (jpeg/png/webp, ≤512KB) → {avatar_url}
+DELETE /api/auth/me/avatar      # удаляет аватар → {avatar_url: null}
+GET  /api/users/:id/avatar      # без авторизации, отдаёт байты аватара (Cache-Control/ETag)
+GET  /api/auth/google            # → redirect to Google OAuth
 GET  /api/schedule              # ?city=&date=&discipline=&trainer_id=&difficulty=&type=&has_spots=
 GET  /api/schedule/:id          # session detail
 POST /api/schedule              # trainer/admin — create session
@@ -219,6 +222,10 @@ node dist/db/migrate.js
 
 node dist/seed.js  # same env vars
 ```
+
+> **Аватары пользователей**: после деплоя бэкенда с поддержкой аватаров (таблица `user_avatars`) нужно
+> заново прогнать `node dist/db/migrate.js` в целевом окружении — миграция создаёт таблицу, если её ещё нет
+> (существующие таблицы пропускаются, так что повторный прогон безопасен).
 
 ## Security Notes
 

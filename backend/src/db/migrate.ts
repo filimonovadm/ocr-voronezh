@@ -26,6 +26,18 @@ const tables: Record<string, string> = {
       PRIMARY KEY (id)
     );
   `,
+  // Binary blob storage for user avatars, keyed 1:1 by user id. Kept separate from `users`
+  // (which only stores the public avatar_url pointer) so the image bytes never appear in
+  // normal `users` row scans/selects. Served via GET /api/users/:id/avatar (see routes/users.ts).
+  user_avatars: `
+    CREATE TABLE user_avatars (
+      user_id Utf8,
+      mime Utf8 NOT NULL,
+      data String NOT NULL,
+      updated_at Uint64 NOT NULL,
+      PRIMARY KEY (user_id)
+    );
+  `,
   trainers: `
     CREATE TABLE trainers (
       id Utf8,

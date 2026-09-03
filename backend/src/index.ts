@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import fastifyJwt from '@fastify/jwt';
 import fastifyCors from '@fastify/cors';
 import fastifyRateLimit from '@fastify/rate-limit';
+import fastifyMultipart from '@fastify/multipart';
 import { authRoutes } from './routes/auth';
 import { oauthRoutes } from './routes/oauth';
 import { scheduleRoutes } from './routes/schedule';
@@ -16,6 +17,7 @@ import { venueRoutes } from './routes/venues';
 import { paymentRoutes } from './routes/payments';
 import { qrRoutes } from './routes/qr';
 import { consentRoutes } from './routes/consents';
+import { userRoutes } from './routes/users';
 import { closeDriver } from './db/client';
 
 const app = Fastify({
@@ -64,6 +66,13 @@ app.register(fastifyRateLimit, {
   },
 });
 
+// Avatar uploads. Multipart bodies are streamed by busboy, not buffered through Fastify's
+// own `bodyLimit` (that limit only applies to content-type parsers registered with
+// `parseAs: 'string'|'buffer'`), so this fileSize limit is the sole enforcement point.
+app.register(fastifyMultipart, {
+  limits: { fileSize: 512 * 1024, files: 1, fields: 2 },
+});
+
 app.register(authRoutes, { prefix: '/api/auth' });
 app.register(oauthRoutes, { prefix: '/api/auth' });
 app.register(scheduleRoutes, { prefix: '/api/schedule' });
@@ -78,6 +87,7 @@ app.register(venueRoutes, { prefix: '/api/venues' });
 app.register(paymentRoutes, { prefix: '/api/payments' });
 app.register(qrRoutes, { prefix: '/api/qr' });
 app.register(consentRoutes, { prefix: '/api/consents' });
+app.register(userRoutes, { prefix: '/api/users' });
 
 app.get('/health', async () => ({ status: 'ok', timestamp: Date.now() }));
 

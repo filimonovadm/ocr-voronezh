@@ -16,6 +16,8 @@ interface AuthState {
   logout: () => void;
   refreshMe: () => Promise<void>;
   updateProfile: (payload: UpdateProfilePayload) => Promise<void>;
+  uploadAvatar: (file: Blob | File) => Promise<void>;
+  removeAvatar: () => Promise<void>;
   setHydrated: () => void;
 }
 
@@ -81,6 +83,20 @@ export const useAuthStore = create<AuthState>()(
         set({
           user: { ...current, firstName: payload.firstName, lastName: payload.lastName ?? "" },
         });
+      },
+
+      async uploadAvatar(file) {
+        const avatarUrl = await authApi.uploadAvatar(file);
+        const current = get().user;
+        if (!current) return;
+        set({ user: { ...current, avatarUrl } });
+      },
+
+      async removeAvatar() {
+        await authApi.deleteAvatar();
+        const current = get().user;
+        if (!current) return;
+        set({ user: { ...current, avatarUrl: undefined } });
       },
 
       setHydrated() {

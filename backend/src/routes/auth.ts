@@ -22,6 +22,7 @@ import {
 } from '../services/consents';
 
 const rateLimit = { max: 10, timeWindow: '1 minute' };
+const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 const consentsBodySchema = {
   type: ['array', 'null'],
@@ -83,6 +84,10 @@ const updateMeOpts = {
       additionalProperties: false,
     },
   },
+};
+
+const avatarUploadOpts = {
+  config: { rateLimit },
 };
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
@@ -237,5 +242,69 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       { $name: optStr(trimmedName), $city: optStr(city), $level: optStr(level), $avatar_url: optStr(avatar_url), $now: TypedValues.uint64(now), $id: TypedValues.utf8(request.user.id) }
     );
     return reply.send({ success: true, data: { updated: true } });
+  });
+
+  app.post('/me/avatar', { ...avatarUploadOpts, preHandler: requireAuth }, async (request, reply) => {
+    const filePart = await request.file().catch(() => undefined);
+    if (!filePart) {
+      return reply.status(400).send({ success: false, error: 'No file uploaded' });
+    }
+
+    if (!ALLOWED_AVATAR_MIME_TYPES.has(filePart.mimetype)) {
+      return reply.status(400).send({ success: false, error: 'Unsupported file type. Allowed: image/jpeg, image/png, image/webp' });
+    }
+
+    let buffer: Buffer;
+    try {
+      buffer = await filePart.toBuffer();
+    } catch {
+      return reply.status(413).send({ success: false, error: 'File too large (max 512KB)' });
+    }
+
+    const driver = await getDriver();
+    const now = Date.now();
+    const avatarUrl = `/api/users/${request.user.id}/avatar?v=${now}`;
+
+    await executeTransaction(driver, async (session) => {
+      await session.executeQuery(
+        `UPSERT INTO user_avatars (user_id, mime, data, updated_at) VALUES ($user_id, $mime, $data, $updated_at);`,
+        {
+          $user_id: TypedValues.utf8(request.user.id),
+          $mime: TypedValues.utf8(filePart.mimetype),
+          $data: TypedValues.bytes(buffer),
+          $updated_at: TypedValues.uint64(now),
+        }
+      );
+      await session.executeQuery(
+        `UPDATE users SET avatar_url = $avatar_url, updated_at = $now WHERE id = $id;`,
+        {
+          $avatar_url: TypedValues.utf8(avatarUrl),
+          $now: TypedValues.uint64(now),
+          $id: TypedValues.utf8(request.user.id),
+        }
+      );
+    });
+
+    return reply.send({ success: true, data: { avatar_url: avatarUrl } });
+  });
+
+  app.delete('/me/avatar', { preHandler: requireAuth }, async (request, reply) => {
+    const driver = await getDriver();
+    const now = Date.now();
+
+    await executeTransaction(driver, async (session) => {
+      await session.executeQuery(
+        `DELETE FROM user_avatars WHERE user_id = $id;`,
+        { $id: TypedValues.utf8(request.user.id) }
+      );
+      // COALESCE can't clear a column, so avatar_url is set explicitly to NULL here
+      // (unlike PUT /me above, which intentionally preserves unset fields via COALESCE).
+      await session.executeQuery(
+        `UPDATE users SET avatar_url = NULL, updated_at = $now WHERE id = $id;`,
+        { $now: TypedValues.uint64(now), $id: TypedValues.utf8(request.user.id) }
+      );
+    });
+
+    return reply.send({ success: true, data: { avatar_url: null } });
   });
 }

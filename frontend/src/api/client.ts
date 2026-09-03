@@ -30,6 +30,25 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config;
 });
 
+/** Only the origin: VITE_API_URL ends with "/api" and media paths already start with "/api/...". */
+function getApiOrigin(): string {
+  try {
+    return new URL(baseURL, window.location.origin).origin;
+  } catch {
+    return window.location.origin;
+  }
+}
+
+/** Root-relative media paths → absolute API URLs; already-absolute URLs pass through. */
+export function resolveMediaUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith("/")) return `${getApiOrigin()}${trimmed}`;
+  return trimmed;
+}
+
 function normalizeUser(raw: Record<string, unknown>): Record<string, unknown> {
   const name = (raw.name as string | undefined) ?? "";
   const parts = name.trim().split(/\s+/);
@@ -37,7 +56,7 @@ function normalizeUser(raw: Record<string, unknown>): Record<string, unknown> {
     ...raw,
     firstName: parts[0] ?? "",
     lastName: parts.slice(1).join(" "),
-    avatarUrl: raw.avatar_url ?? raw.avatarUrl ?? null,
+    avatarUrl: resolveMediaUrl(raw.avatar_url ?? raw.avatarUrl),
     createdAt: raw.created_at ?? raw.createdAt ?? "",
     balance: raw.balance ?? 0,
     bonusBalance: raw.bonus_balance ?? raw.bonusBalance ?? 0,

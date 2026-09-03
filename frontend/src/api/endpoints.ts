@@ -1,4 +1,4 @@
-import { apiClient } from "./client";
+import { apiClient, resolveMediaUrl } from "./client";
 import type { ConsentMutation } from "@/legal/consents";
 import type {
   AdminStats,
@@ -74,6 +74,11 @@ export interface UpdateProfilePayload {
   lastName?: string;
 }
 
+interface AvatarResponse {
+  avatar_url?: string | null;
+  avatarUrl?: string | null;
+}
+
 export const authApi = {
   async login(email: string, password: string): Promise<AuthResponse> {
     if (USE_MOCK) {
@@ -119,6 +124,29 @@ export const authApi = {
     await apiClient.put("/auth/me", {
       name: [payload.firstName, payload.lastName].filter(Boolean).join(" "),
     });
+  },
+  async uploadAvatar(file: Blob | File): Promise<string> {
+    if (USE_MOCK) {
+      await delay(400);
+      return URL.createObjectURL(file);
+    }
+    const form = new FormData();
+    form.append("file", file, file instanceof File ? file.name : "avatar.jpg");
+    // Content-Type must be cleared: the instance default is application/json, and
+    // axios would then serialise the FormData to JSON instead of multipart.
+    const { data } = await apiClient.post<AvatarResponse>("/auth/me/avatar", form, {
+      headers: { "Content-Type": null },
+    });
+    const url = resolveMediaUrl(data?.avatar_url ?? data?.avatarUrl);
+    if (!url) throw new Error("Сервер не вернул адрес фото");
+    return url;
+  },
+  async deleteAvatar(): Promise<void> {
+    if (USE_MOCK) {
+      await delay(300);
+      return;
+    }
+    await apiClient.delete("/auth/me/avatar");
   },
 };
 
