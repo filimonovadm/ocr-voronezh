@@ -8,7 +8,7 @@ export function AuthShell({
   className?: string;
 }) {
   return (
-    <div className="mobile-shell relative overflow-hidden min-h-screen">
+    <div className="mobile-shell safe-top relative overflow-hidden min-h-screen">
       <div
         aria-hidden
         className="absolute -top-32 -right-40 h-[460px] w-[460px] rounded-full opacity-50 blur-3xl"

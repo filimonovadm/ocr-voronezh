@@ -7,7 +7,11 @@
 @layer base {
   :root {
     color-scheme: dark;
-    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-top: env(safe-area-inset-top, 0px);
+    /* max-inset постоянный, обычный inset в Chrome 135+ скачет при уезжающей жестовой
+       навигации — padding на нём Chrome считает layout thrashing и перестаёт её прятать.
+       Вложенный fallback — для iOS и Chrome <135, где max-inset неизвестен. */
+    --safe-bottom: env(safe-area-max-inset-bottom, env(safe-area-inset-bottom, 0px));
   }
 
   html,
@@ -186,4 +190,9 @@
 
 .bottom-nav-safe {
   padding-bottom: max(0.75rem, var(--safe-bottom));
+}
+
+/* Отступ под статус-бар в standalone-режиме (PWA с иконки на iOS/Android) */
+.safe-top {
+  padding-top: var(--safe-top);
 }

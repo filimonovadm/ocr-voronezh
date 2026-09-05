@@ -106,7 +106,7 @@ export function TopHeader() {
   const isTrainer = user?.role === "trainer";
 
   return (
-    <header className="sticky top-0 z-40 bg-bg/80 backdrop-blur-xl border-b border-surface-border">
+    <header className="safe-top sticky top-0 z-40 bg-bg/80 backdrop-blur-xl border-b border-surface-border">
       <div className="mx-auto w-full max-w-[1440px] flex items-center gap-3 md:gap-6 px-4 md:px-8 h-14 md:h-16">
         <Link to="/schedule" className="flex items-center gap-2 group shrink-0">
           <img

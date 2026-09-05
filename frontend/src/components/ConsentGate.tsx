@@ -73,7 +73,7 @@ export function ConsentGate() {
 
   return (
     <div className="mobile-shell flex flex-col">
-      <header className="sticky top-0 z-40 border-b border-surface-border bg-bg/80 backdrop-blur-xl">
+      <header className="safe-top sticky top-0 z-40 border-b border-surface-border bg-bg/80 backdrop-blur-xl">
         <div className="mx-auto flex h-14 w-full max-w-[1440px] items-center gap-3 px-4 md:h-16 md:px-8">
           <img src={ocrCatLogo} alt="OCR Voronezh" className="h-12 w-auto rounded-lg object-contain md:h-14" />
           <button
