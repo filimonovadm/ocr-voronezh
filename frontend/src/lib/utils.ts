@@ -156,10 +156,13 @@ export function durationLabel(min: number) {
   return m ? `${h} ч ${m} мин` : `${h} ч`;
 }
 
+export const BOOKING_OPENS_DAYS_BEFORE = 7;
+export const BOOKING_OPENS_AT_HOUR = 8;
+
 export function getBookingOpensAt(startsAt: string): Date {
   const d = new Date(startsAt);
-  d.setDate(d.getDate() - 2);
-  d.setHours(8, 0, 0, 0);
+  d.setDate(d.getDate() - BOOKING_OPENS_DAYS_BEFORE);
+  d.setHours(BOOKING_OPENS_AT_HOUR, 0, 0, 0);
   return d;
 }
 

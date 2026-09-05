@@ -3,6 +3,7 @@ import { test, expect, request as playwrightRequest } from '@playwright/test';
 const BACKEND = 'https://bbaoa8u0si8nb2b4ii0i.containers.yandexcloud.net';
 const ATHLETE_EMAIL = 'athlete@example.com';
 const ATHLETE_PASSWORD = 'password123';
+const BOOKING_OPENS_DAYS_BEFORE = 7;
 
 async function getAthleteToken(): Promise<string> {
   const ctx = await playwrightRequest.newContext();
@@ -43,7 +44,7 @@ async function findBookableSessionId(token: string): Promise<string | null> {
   const now = Date.now();
   for (const s of sessions) {
     const startMs = s.start_time;
-    const opensMs = startMs - 2 * 24 * 60 * 60 * 1000;
+    const opensMs = startMs - BOOKING_OPENS_DAYS_BEFORE * 24 * 60 * 60 * 1000;
     const hasSpots = s.spots_taken < s.capacity;
     if (now >= opensMs && startMs > now && hasSpots) {
       return s.id;
@@ -162,7 +163,7 @@ test.describe('Booking', () => {
     await expect(page.getByRole('button', { name: /^записаться$/i })).toBeVisible({ timeout: 10_000 });
   });
 
-  test('booking button is locked for sessions more than 2 days away', async ({ page }) => {
+  test('booking button is locked for sessions more than a week away', async ({ page }) => {
     await login(page);
     await page.goto('/#/schedule');
 
