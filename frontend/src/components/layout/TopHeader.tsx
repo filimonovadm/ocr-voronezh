@@ -2,6 +2,7 @@ import { Bell, Calendar, Info, LogIn, Newspaper, User, Users } from "lucide-reac
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { CitySelector } from "./CitySelector";
+import { useNotifications } from "@/hooks/useNotifications";
 import { useAuthStore } from "@/store/auth";
 import { cn } from "@/lib/utils";
 import ocrCatLogo from "@/assets/ocr-cat-logo.jpg";
@@ -100,6 +101,7 @@ function ProfileDropdown() {
 
 export function TopHeader() {
   const { user, isAuthenticated } = useAuthStore();
+  const { unreadCount } = useNotifications();
   const isAdmin = user?.role === "admin";
   const isTrainer = user?.role === "trainer";
 
@@ -199,10 +201,16 @@ export function TopHeader() {
             <NavLink
               to="/notifications"
               className="h-10 w-10 rounded-full bg-surface-raised border border-surface-border flex items-center justify-center hover:bg-surface-hover transition relative shrink-0"
-              aria-label="Уведомления"
+              aria-label={
+                unreadCount > 0 ? `Уведомления, непрочитанных: ${unreadCount}` : "Уведомления"
+              }
             >
               <Bell className="h-4 w-4 text-ink" />
-              <span className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-primary animate-pulse_glow" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[1.125rem] h-[1.125rem] px-1 rounded-full bg-primary text-[10px] font-bold leading-none text-white flex items-center justify-center">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              )}
             </NavLink>
           )}
 

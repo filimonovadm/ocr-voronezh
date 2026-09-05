@@ -1,59 +1,27 @@
 import { Bell, CheckCheck } from "lucide-react";
-import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { SkeletonCard } from "@/components/ui/Skeleton";
+import { useNotifications, type NotificationItem } from "@/hooks/useNotifications";
+import { formatRelativeTime, type NotificationType } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/store/auth";
 
-type Notification = {
-  id: string;
-  title: string;
-  body: string;
-  time: string;
-  read: boolean;
-  type: "booking" | "news" | "system";
-};
-
-const MOCK_NOTIFICATIONS: Notification[] = [
-  {
-    id: "1",
-    title: "Запись подтверждена",
-    body: "Вы записаны на «Функциональный тренинг» 26 мая в 10:00",
-    time: "2 ч назад",
-    read: false,
-    type: "booking",
-  },
-  {
-    id: "2",
-    title: "Новая тренировка",
-    body: "Добавлена новая групповая тренировка по боксу на следующей неделе",
-    time: "Вчера",
-    read: false,
-    type: "news",
-  },
-  {
-    id: "3",
-    title: "Напоминание",
-    body: "Тренировка «Силовой» начнётся через 1 час. Не опаздывай!",
-    time: "3 дня назад",
-    read: true,
-    type: "system",
-  },
-];
-
-const TYPE_DOT: Record<Notification["type"], string> = {
+const TYPE_DOT: Record<NotificationType, string> = {
   booking: "bg-success",
   news: "bg-primary",
   system: "bg-info",
 };
 
 export function NotificationsPage() {
-  const [items, setItems] = useState(MOCK_NOTIFICATIONS);
-  const unreadCount = items.filter((n) => !n.read).length;
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuthStore();
+  const { notifications, unreadCount, markRead, markAllRead, isLoading, isError } =
+    useNotifications();
 
-  function markAllRead() {
-    setItems((prev) => prev.map((n) => ({ ...n, read: true })));
-  }
-
-  function markRead(id: string) {
-    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  function openNotification(item: NotificationItem) {
+    markRead(item.id);
+    if (item.link) navigate(item.link);
   }
 
   return (
@@ -76,17 +44,41 @@ export function NotificationsPage() {
         )}
       </div>
 
-      {items.length === 0 ? (
-        <div className="card-surface p-10 text-center animate-fade-up">
-          <Bell className="h-10 w-10 text-ink-muted mx-auto mb-3" />
-          <div className="text-ink-dim text-sm">Уведомлений пока нет</div>
+      {!isAuthenticated ? (
+        <EmptyState
+          icon={Bell}
+          title="Нужен вход"
+          description="Войдите в аккаунт, чтобы видеть записи на тренировки и новости."
+          action={
+            <Link to="/login" className="btn-primary">
+              Войти
+            </Link>
+          }
+        />
+      ) : isLoading ? (
+        <div className="space-y-2">
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
         </div>
+      ) : isError ? (
+        <EmptyState
+          icon={Bell}
+          title="Не удалось загрузить"
+          description="Проверьте соединение и обновите страницу."
+        />
+      ) : notifications.length === 0 ? (
+        <EmptyState
+          icon={Bell}
+          title="Уведомлений пока нет"
+          description="Здесь появятся ваши записи на тренировки, напоминания и новости клуба."
+        />
       ) : (
         <div className="space-y-2">
-          {items.map((n, i) => (
+          {notifications.map((n, i) => (
             <button
               key={n.id}
-              onClick={() => markRead(n.id)}
+              onClick={() => openNotification(n)}
               className={cn(
                 "w-full text-left card-surface p-4 flex items-start gap-3 animate-fade-up transition hover:bg-surface-hover",
                 !n.read && "border-primary/30 bg-primary/5",
@@ -96,7 +88,12 @@ export function NotificationsPage() {
               <div className="relative mt-1 shrink-0">
                 <div className={cn("h-2 w-2 rounded-full", TYPE_DOT[n.type])} />
                 {!n.read && (
-                  <div className={cn("absolute inset-0 rounded-full animate-ping opacity-50", TYPE_DOT[n.type])} />
+                  <div
+                    className={cn(
+                      "absolute inset-0 rounded-full animate-ping opacity-50",
+                      TYPE_DOT[n.type],
+                    )}
+                  />
                 )}
               </div>
               <div className="flex-1 min-w-0">
@@ -104,11 +101,11 @@ export function NotificationsPage() {
                   {n.title}
                 </div>
                 <div className="text-xs text-ink-muted mt-0.5 leading-relaxed">{n.body}</div>
-                <div className="text-[10px] text-ink-muted/60 mt-1.5 uppercase tracking-wider">{n.time}</div>
+                <div className="text-[10px] text-ink-muted/60 mt-1.5 uppercase tracking-wider">
+                  {formatRelativeTime(n.at)}
+                </div>
               </div>
-              {!n.read && (
-                <div className="h-2 w-2 rounded-full bg-primary shrink-0 mt-1.5" />
-              )}
+              {!n.read && <div className="h-2 w-2 rounded-full bg-primary shrink-0 mt-1.5" />}
             </button>
           ))}
         </div>
