@@ -130,7 +130,7 @@ export function TrainerCreateSessionPage() {
       }
       return sessionsApi.create(payload);
     },
-    onSuccess: (_data, _values) => {
+    onSuccess: (_data) => {
       const count = ((_data as unknown) as { count?: number }).count;
       toast.success(count ? `Создано ${count} тренировок` : "Тренировка создана");
       queryClient.invalidateQueries({ queryKey: ["sessions"] });

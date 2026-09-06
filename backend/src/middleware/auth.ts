@@ -58,16 +58,6 @@ export async function requireTrainerOrAdmin(request: FastifyRequest, reply: Fast
   }
 }
 
-export async function requireAthlete(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-  await requireAuth(request, reply);
-  if (reply.sent) return;
-  const payload = request.user as JwtPayload;
-  const allowed = ['athlete', 'trainer', 'admin'];
-  if (!allowed.includes(payload.role)) {
-    reply.status(403).send({ success: false, error: 'Forbidden' });
-  }
-}
-
 export async function optionalAuth(request: FastifyRequest): Promise<void> {
   try {
     const token = extractToken(request);

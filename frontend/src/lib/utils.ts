@@ -74,10 +74,6 @@ export const DIFFICULTY_COLOR: Record<Difficulty, string> = {
   hard: "#FF4500",
 };
 
-export function getDifficultyDot(difficulty: Difficulty) {
-  return DIFFICULTY_COLOR[difficulty];
-}
-
 export function ruDayShort(date: Date) {
   return ["ВС", "ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ"][date.getDay()];
 }
