@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { bookingsApi, newsApi } from "@/api/endpoints";
 import { buildNotifications, MAX_NOTIFICATIONS, type AppNotification } from "@/lib/notifications";
 import { useAuthStore } from "@/store/auth";
@@ -57,11 +57,23 @@ function persist(key: string, ids: string[]) {
   for (const listener of listeners) listener();
 }
 
+/** Force the global cache to re-read from storage for the given key. */
+function invalidateCache(key: string) {
+  snapshotKey = key;
+  snapshotIds = readStorage(key);
+  for (const listener of listeners) listener();
+}
+
 export function useNotifications() {
   const { user, isAuthenticated } = useAuthStore();
   const { cityId } = useCityStore();
 
   const key = storageKey(user?.id);
+
+  useEffect(() => {
+    invalidateCache(key);
+  }, [key]);
+
   const readIds = useSyncExternalStore(
     subscribe,
     useCallback(() => getSnapshot(key), [key]),

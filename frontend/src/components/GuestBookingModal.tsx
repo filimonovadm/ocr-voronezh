@@ -31,12 +31,8 @@ export function GuestBookingModal({ open, onClose, onConfirm, isPending }: Props
       setPhone("");
       return;
     }
-    if (!raw.startsWith("+")) {
-      const digits = raw.replace(/\D/g, "").replace(/^[78]/, "");
-      setPhone("+7" + digits);
-      return;
-    }
-    setPhone(raw);
+    const digits = raw.replace(/\D/g, "").replace(/^[78]/, "");
+    setPhone("+7" + digits);
   };
 
   const handleSubmit = (e: React.FormEvent) => {

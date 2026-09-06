@@ -5,6 +5,7 @@ import { getDriver } from '../db/client';
 import { requireAuth } from '../middleware/auth';
 
 import { queryRows, execQuery, normalizeRows } from '../db/helpers';
+import { optStr } from '../db/params';
 import {
   ConsentAcceptance,
   contextFromRequest,
@@ -118,15 +119,19 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
     const sess = sessionRows[0];
     if (String(sess.status) !== 'active') return reply.status(400).send({ success: false, error: 'Session is not active' });
 
-    if (!isGuest && for_user_id && for_user_id !== authUser.id) {
+    if (!isGuest && for_user_id && for_user_id !== authUser.id && family_member_id) {
+      const famRows = await queryRows(driver,
+        'SELECT id FROM family_members WHERE owner_user_id = $owner AND member_user_id = $member AND id = $fmid LIMIT 1;',
+        { $owner: TypedValues.utf8(authUser.id), $member: TypedValues.utf8(for_user_id), $fmid: TypedValues.utf8(family_member_id) }
+      );
+      if (!famRows.length) return reply.status(403).send({ success: false, error: 'Not authorized to book for this user' });
+    } else if (!isGuest && for_user_id && for_user_id !== authUser.id) {
       const famRows = await queryRows(driver,
         'SELECT member_user_id FROM family_members WHERE owner_user_id = $owner AND member_user_id = $member LIMIT 1;',
         { $owner: TypedValues.utf8(authUser.id), $member: TypedValues.utf8(for_user_id) }
       );
       if (!famRows.length) return reply.status(403).send({ success: false, error: 'Not authorized to book for this user' });
-    }
-
-    if (!isGuest && family_member_id) {
+    } else if (!isGuest && family_member_id) {
       const fmRows = await queryRows(driver,
         'SELECT id FROM family_members WHERE id = $fmid AND owner_user_id = $uid LIMIT 1;',
         { $fmid: TypedValues.utf8(family_member_id), $uid: TypedValues.utf8(authUser.id) }
@@ -270,7 +275,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
 
     await execQuery(driver,
       'UPDATE bookings SET rating = $rating, review = $review, status = "completed" WHERE id = $id;',
-      { $rating: TypedValues.uint32(Math.round(rating)), $review: review ? TypedValues.utf8(review) : TypedValues.optional(TypedValues.utf8('')), $id: TypedValues.utf8(id) }
+      { $rating: TypedValues.uint8(Math.round(rating)), $review: optStr(review || null), $id: TypedValues.utf8(id) }
     );
     return reply.send({ success: true, data: { rated: true } });
   });

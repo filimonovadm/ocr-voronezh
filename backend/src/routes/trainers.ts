@@ -4,6 +4,7 @@ import { TypedValues, TypedData } from 'ydb-sdk';
 import { getDriver } from '../db/client';
 import { requireAuth } from '../middleware/auth';
 import { queryRows, execQuery, normalizeRows } from '../db/helpers';
+import { optStr } from '../db/params';
 
 export async function trainerRoutes(app: FastifyInstance): Promise<void> {
   app.get('/', async (request, reply) => {
@@ -30,7 +31,7 @@ export async function trainerRoutes(app: FastifyInstance): Promise<void> {
 
     const [reviewRows, upcomingSessions] = await Promise.all([
       queryRows(driver,
-        `SELECT tr.id, tr.rating, tr.comment, tr.created_at, u.name AS user_name
+        `SELECT tr.id, tr.rating, tr.comment AS text, tr.created_at, u.name AS user_name
          FROM trainer_reviews AS tr LEFT JOIN users AS u ON u.id = tr.user_id
          WHERE tr.trainer_id = $id ORDER BY tr.created_at DESC LIMIT 10;`,
         { $id: TypedValues.utf8(id) }
@@ -50,7 +51,7 @@ export async function trainerRoutes(app: FastifyInstance): Promise<void> {
     const { id } = request.params as { id: string };
     const driver = await getDriver();
     const rows = await queryRows(driver,
-      `SELECT tr.id, tr.rating, tr.comment, tr.created_at, u.name AS user_name
+      `SELECT tr.id, tr.rating, tr.comment AS text, tr.created_at, u.name AS user_name
        FROM trainer_reviews AS tr LEFT JOIN users AS u ON u.id = tr.user_id
        WHERE tr.trainer_id = $id ORDER BY tr.created_at DESC LIMIT 20;`,
       { $id: TypedValues.utf8(id) }
@@ -86,8 +87,8 @@ export async function trainerRoutes(app: FastifyInstance): Promise<void> {
         $id: TypedValues.utf8(reviewId),
         $trainer_id: TypedValues.utf8(id),
         $user_id: TypedValues.utf8(request.user.id),
-        $rating: TypedValues.uint32(Math.round(rating)),
-        $comment: comment ? TypedValues.utf8(comment) : TypedValues.optional(TypedValues.utf8('')),
+        $rating: TypedValues.uint8(Math.round(rating)),
+        $comment: optStr(comment || null),
         $created_at: TypedValues.uint64(now),
       }
     );

@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import type { TrainingSession } from "@/types";
-import { SESSION_TYPE_LABEL, cn, durationLabel, formatDateTime } from "@/lib/utils";
+import { SESSION_TYPE_LABEL, cn, durationLabel, formatDateTime, isSessionPast } from "@/lib/utils";
 
 export function TrainerDashboard() {
   const user = useAuthStore((s) => s.user);
@@ -23,9 +23,8 @@ export function TrainerDashboard() {
     enabled: !!userId,
   });
 
-  const now = Date.now();
-  const upcoming = sessions.filter((s) => new Date(s.startsAt).getTime() >= now);
-  const past = sessions.filter((s) => new Date(s.startsAt).getTime() < now);
+  const upcoming = sessions.filter((s) => !isSessionPast(s.startsAt, s.durationMin));
+  const past = sessions.filter((s) => isSessionPast(s.startsAt, s.durationMin));
 
   return (
     <div className="page-pad">

@@ -117,7 +117,11 @@ export function SessionDetailPage() {
   });
 
   const unbookMut = useMutation({
-    mutationFn: () => bookingsApi.cancel(session!.userBookingId!),
+    mutationFn: () => {
+      const bookingId = session?.userBookingId;
+      if (!bookingId) return Promise.reject(new Error("No booking to cancel"));
+      return bookingsApi.cancel(bookingId);
+    },
     onSuccess: () => {
       toast.success("Запись отменена");
       queryClient.invalidateQueries({ queryKey: ["session", id] });
