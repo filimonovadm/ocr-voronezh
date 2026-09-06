@@ -9,7 +9,7 @@ export async function subscriptionRoutes(app: FastifyInstance): Promise<void> {
   app.get('/my', { preHandler: requireAuth }, async (request, reply) => {
     const driver = await getDriver();
     const rows = await queryRows(driver,
-      'SELECT * FROM subscriptions WHERE user_id = $uid ORDER BY created_at DESC;',
+      'SELECT * FROM subscriptions WHERE user_id = $uid ORDER BY created_at DESC LIMIT 100;',
       { $uid: TypedValues.utf8(request.user.id) }
     );
     return reply.send({ success: true, data: { subscriptions: rows } });

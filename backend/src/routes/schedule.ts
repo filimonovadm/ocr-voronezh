@@ -239,38 +239,42 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const createdIds: string[] = [];
-      for (const st of startTimes) {
+      const valuesClauses: string[] = [];
+      const params: Record<string, Ydb.ITypedValue> = {};
+      for (let i = 0; i < startTimes.length; i++) {
         const id = uuidv4();
         createdIds.push(id);
-        await execQuery(driver,
-          `UPSERT INTO sessions (id, type, discipline, difficulty, trainer_id, venue_id, title, description,
-           start_time, duration_minutes, capacity, spots_taken, city, price, status, created_at,
-           recurrence_id, recurrence_rule)
-           VALUES ($id, $type, $discipline, $difficulty, $trainer_id, $venue_id, $title, $description,
-           $start_time, $duration_minutes, $capacity, $spots_taken, $city, $price, $status, $created_at,
-           $recurrence_id, $recurrence_rule);`,
-          {
-            $id: TypedValues.utf8(id),
-            $type: TypedValues.utf8(String(type)),
-            $discipline: TypedValues.utf8(String(discipline)),
-            $difficulty: TypedValues.utf8(String(difficulty)),
-            $trainer_id: TypedValues.utf8(resolvedTrainerId),
-            $venue_id: TypedValues.utf8(String(venue_id)),
-            $title: TypedValues.utf8(String(title)),
-            $description: optStr(description != null ? String(description) : undefined),
-            $start_time: TypedValues.uint64(st),
-            $duration_minutes: TypedValues.uint32(Number(duration_minutes)),
-            $capacity: TypedValues.uint32(Number(capacity)),
-            $spots_taken: TypedValues.uint32(0),
-            $city: TypedValues.utf8(String(city)),
-            $price: TypedValues.uint64(Number(price)),
-            $status: TypedValues.utf8('active'),
-            $created_at: TypedValues.uint64(now),
-            $recurrence_id: TypedValues.utf8(recurrenceId),
-            $recurrence_rule: TypedValues.utf8(recurrenceRule),
-          }
+        valuesClauses.push(
+          `($id_${i}, $type_${i}, $discipline_${i}, $difficulty_${i}, $trainer_id_${i}, $venue_id_${i}, $title_${i}, $description_${i},
+           $start_time_${i}, $duration_minutes_${i}, $capacity_${i}, $spots_taken_${i}, $city_${i}, $price_${i}, $status_${i}, $created_at_${i},
+           $recurrence_id_${i}, $recurrence_rule_${i})`
         );
+        params[`$id_${i}`] = TypedValues.utf8(id);
+        params[`$type_${i}`] = TypedValues.utf8(String(type));
+        params[`$discipline_${i}`] = TypedValues.utf8(String(discipline));
+        params[`$difficulty_${i}`] = TypedValues.utf8(String(difficulty));
+        params[`$trainer_id_${i}`] = TypedValues.utf8(resolvedTrainerId);
+        params[`$venue_id_${i}`] = TypedValues.utf8(String(venue_id));
+        params[`$title_${i}`] = TypedValues.utf8(String(title));
+        params[`$description_${i}`] = optStr(description != null ? String(description) : undefined);
+        params[`$start_time_${i}`] = TypedValues.uint64(startTimes[i]);
+        params[`$duration_minutes_${i}`] = TypedValues.uint32(Number(duration_minutes));
+        params[`$capacity_${i}`] = TypedValues.uint32(Number(capacity));
+        params[`$spots_taken_${i}`] = TypedValues.uint32(0);
+        params[`$city_${i}`] = TypedValues.utf8(String(city));
+        params[`$price_${i}`] = TypedValues.uint64(Number(price));
+        params[`$status_${i}`] = TypedValues.utf8('active');
+        params[`$created_at_${i}`] = TypedValues.uint64(now);
+        params[`$recurrence_id_${i}`] = TypedValues.utf8(recurrenceId);
+        params[`$recurrence_rule_${i}`] = TypedValues.utf8(recurrenceRule);
       }
+      await execQuery(driver,
+        `UPSERT INTO sessions (id, type, discipline, difficulty, trainer_id, venue_id, title, description,
+         start_time, duration_minutes, capacity, spots_taken, city, price, status, created_at,
+         recurrence_id, recurrence_rule)
+         VALUES ${valuesClauses.join(',\n         ')};`,
+        params
+      );
       return reply.status(201).send({ success: true, data: { ids: createdIds, recurrence_id: recurrenceId, count: createdIds.length } });
     }
 
@@ -378,16 +382,46 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
       fieldParams[`$${field}`] = sessionFieldValue(field, body[field]);
     }
 
-    let promoted = 0;
-    for (const row of targets) {
-      const targetId = String(row.id);
+    if (targets.length > 0) {
+      const batchParams: Record<string, Ydb.ITypedValue> = {};
+      const whereClauses: string[] = [];
+      for (let i = 0; i < targets.length; i++) {
+        const paramName = `$tid_${i}`;
+        batchParams[paramName] = TypedValues.utf8(String(targets[i].id));
+        whereClauses.push(paramName);
+      }
+      Object.assign(batchParams, fieldParams);
       await execQuery(driver,
-        `UPDATE sessions SET ${setClause} WHERE id = $id;`,
-        { ...fieldParams, $id: TypedValues.utf8(targetId) }
+        `UPDATE sessions SET ${setClause} WHERE id IN (${whereClauses.join(', ')});`,
+        batchParams
       );
-      if (newCapacity !== null) {
-        const freedSpots = newCapacity - Number(row.spots_taken);
-        promoted += await promoteOldestWaitlisted(driver, targetId, freedSpots);
+    }
+
+    let promoted = 0;
+    if (newCapacity !== null) {
+      // Looks redundant, but is not: promoteOldestWaitlisted full-scans `bookings` per
+      // session (no secondary index on session_id), so N calls cost N scans. Measured
+      // 71s for a 365-session series; this pre-filter collapses it to one scan.
+      const candidates = targets.filter((row) => newCapacity - Number(row.spots_taken) > 0);
+      if (candidates.length > 0) {
+        const waitlistParams: Record<string, Ydb.ITypedValue> = {};
+        const waitlistClauses: string[] = [];
+        for (let i = 0; i < candidates.length; i++) {
+          const paramName = `$wid_${i}`;
+          waitlistParams[paramName] = TypedValues.utf8(String(candidates[i].id));
+          waitlistClauses.push(paramName);
+        }
+        const waitlistRows = await queryRows(driver,
+          `SELECT DISTINCT session_id FROM bookings
+           WHERE session_id IN (${waitlistClauses.join(', ')}) AND status = "waitlisted";`,
+          waitlistParams
+        );
+        const sessionsWithWaitlist = new Set(waitlistRows.map((row) => String(row.session_id)));
+        for (const row of candidates) {
+          if (!sessionsWithWaitlist.has(String(row.id))) continue;
+          const freedSpots = newCapacity - Number(row.spots_taken);
+          promoted += await promoteOldestWaitlisted(driver, String(row.id), freedSpots);
+        }
       }
     }
 
@@ -432,10 +466,17 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
         `SELECT id FROM sessions WHERE recurrence_id = $rid AND status = "active";`,
         { $rid: TypedValues.utf8(recurrenceId) }
       );
-      for (const row of seriesRows) {
+      if (seriesRows.length > 0) {
+        const cancelParams: Record<string, Ydb.ITypedValue> = {};
+        const idRefs: string[] = [];
+        for (let i = 0; i < seriesRows.length; i++) {
+          const paramName = `$cid_${i}`;
+          cancelParams[paramName] = TypedValues.utf8(String(seriesRows[i].id));
+          idRefs.push(paramName);
+        }
         await execQuery(driver,
-          `UPDATE sessions SET status = "cancelled" WHERE id = $sid;`,
-          { $sid: TypedValues.utf8(String(row.id)) }
+          `UPDATE sessions SET status = "cancelled" WHERE id IN (${idRefs.join(', ')});`,
+          cancelParams
         );
       }
       return reply.send({ success: true, data: { cancelled: seriesRows.length } });

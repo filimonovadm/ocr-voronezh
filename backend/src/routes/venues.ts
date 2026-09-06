@@ -9,7 +9,7 @@ export async function venueRoutes(app: FastifyInstance): Promise<void> {
 
     const rows = await queryRows(
       driver,
-      'SELECT id, name, city AS cityId, address, lat, lng FROM venues ORDER BY name ASC;',
+      'SELECT id, name, city AS cityId, address, lat, lng FROM venues ORDER BY name ASC LIMIT 500;',
     );
 
     const result = cityId ? rows.filter((v) => String(v.cityId) === cityId) : rows;

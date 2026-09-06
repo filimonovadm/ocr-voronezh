@@ -30,35 +30,39 @@ async function upsertPosts(posts: TelegramPost[], log?: PhaseLogger): Promise<{ 
 
   const driver = await getDriver();
   const readStartedAt = Date.now();
-  const existing = await queryRows(driver, 'SELECT source_id FROM news WHERE source_id IS NOT NULL;');
+  const existing = await queryRows(driver, 'SELECT source_id FROM news WHERE source_id IS NOT NULL LIMIT 10000;');
   const existingIds = new Set(existing.map((r) => String(r.source_id)));
   log?.info({ phase: 'db_read', ms: Date.now() - readStartedAt, known: existingIds.size });
 
   const writeStartedAt = Date.now();
-  let synced = 0;
-  for (const post of posts) {
-    const sourceId = `tg:${post.tg_id}`;
-    if (existingIds.has(sourceId)) continue;
-
-    const firstLine = post.text.split('\n')[0].slice(0, 100);
-    const id = uuidv4();
+  const newPosts = posts.filter((post) => !existingIds.has(`tg:${post.tg_id}`));
+  if (newPosts.length > 0) {
+    const valuesClauses: string[] = [];
+    const params: Record<string, Ydb.ITypedValue> = {};
+    const batchNow = Date.now();
+    for (let i = 0; i < newPosts.length; i++) {
+      const post = newPosts[i];
+      const firstLine = post.text.split('\n')[0].slice(0, 100);
+      valuesClauses.push(
+        `($id_${i}, $title_${i}, $body_${i}, $image_url_${i}, $type_${i}, $city_${i}, $pub_${i}, $now_${i}, $source_id_${i})`
+      );
+      params[`$id_${i}`] = TypedValues.utf8(uuidv4());
+      params[`$title_${i}`] = TypedValues.utf8(firstLine);
+      params[`$body_${i}`] = TypedValues.utf8(post.text);
+      params[`$image_url_${i}`] = optStr(post.image_url);
+      params[`$type_${i}`] = TypedValues.utf8('news');
+      params[`$city_${i}`] = optStr('');
+      params[`$pub_${i}`] = TypedValues.uint64(post.published_at);
+      params[`$now_${i}`] = TypedValues.uint64(batchNow);
+      params[`$source_id_${i}`] = TypedValues.utf8(`tg:${post.tg_id}`);
+    }
     await execQuery(driver,
       `UPSERT INTO news (id, title, body, image_url, type, city, published_at, created_at, source_id)
-       VALUES ($id, $title, $body, $image_url, $type, $city, $pub, $now, $source_id);`,
-      {
-        $id: TypedValues.utf8(id),
-        $title: TypedValues.utf8(firstLine),
-        $body: TypedValues.utf8(post.text),
-        $image_url: optStr(post.image_url),
-        $type: TypedValues.utf8('news'),
-        $city: optStr(''),
-        $pub: TypedValues.uint64(post.published_at),
-        $now: TypedValues.uint64(Date.now()),
-        $source_id: TypedValues.utf8(sourceId),
-      }
+       VALUES ${valuesClauses.join(',\n       ')};`,
+      params
     );
-    synced++;
   }
+  const synced = newPosts.length;
   log?.info({ phase: 'db_write', ms: Date.now() - writeStartedAt, synced, skipped: posts.length - synced });
 
   return { synced, total: posts.length };
