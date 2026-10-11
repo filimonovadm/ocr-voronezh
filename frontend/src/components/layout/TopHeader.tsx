@@ -2,6 +2,7 @@ import { Bell, Calendar, Info, LogIn, Newspaper, User, Users } from "lucide-reac
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { CitySelector } from "./CitySelector";
+import { OutageBanner } from "./OutageBanner";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useAuthStore } from "@/store/auth";
 import { cn } from "@/lib/utils";
@@ -227,6 +228,7 @@ export function TopHeader() {
           )}
         </div>
       </div>
+      <OutageBanner />
     </header>
   );
 }
