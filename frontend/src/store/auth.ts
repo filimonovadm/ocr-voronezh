@@ -81,7 +81,12 @@ export const useAuthStore = create<AuthState>()(
         const current = get().user;
         if (!current) return;
         set({
-          user: { ...current, firstName: payload.firstName, lastName: payload.lastName ?? "" },
+          user: {
+            ...current,
+            firstName: payload.firstName,
+            lastName: payload.lastName ?? "",
+            ...(payload.phone ? { phone: payload.phone } : {}),
+          },
         });
       },
 

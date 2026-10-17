@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
-import { Calendar, Mail, Users } from "lucide-react";
+import { Calendar, Mail, Phone, Users } from "lucide-react";
 import { sessionsApi, trainerApi } from "@/api/endpoints";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -95,10 +95,24 @@ export function TrainerParticipantsPage() {
                 <Avatar firstName={first} lastName={last} size={40} />
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-ink text-sm truncate">{p.name}</div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-ink-muted truncate">
-                    <Mail className="h-3 w-3 shrink-0" />
-                    {p.email}
-                  </div>
+                  {p.contactName && (
+                    <div className="text-[11px] text-ink-dim truncate">Родитель: {p.contactName}</div>
+                  )}
+                  {p.phone && (
+                    <a
+                      href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}
+                      className="flex items-center gap-1.5 text-[11px] text-primary truncate"
+                    >
+                      <Phone className="h-3 w-3 shrink-0" />
+                      {p.phone}
+                    </a>
+                  )}
+                  {p.email !== "—" && (
+                    <div className="flex items-center gap-1.5 text-[11px] text-ink-muted truncate">
+                      <Mail className="h-3 w-3 shrink-0" />
+                      {p.email}
+                    </div>
+                  )}
                 </div>
                 <div className="text-right shrink-0">
                   <ParticipantStatus status={p.status} />

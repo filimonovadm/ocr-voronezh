@@ -72,6 +72,7 @@ export interface RegisterPayload {
 export interface UpdateProfilePayload {
   firstName: string;
   lastName?: string;
+  phone?: string;
 }
 
 interface AvatarResponse {
@@ -123,6 +124,7 @@ export const authApi = {
     }
     await apiClient.put("/auth/me", {
       name: [payload.firstName, payload.lastName].filter(Boolean).join(" "),
+      ...(payload.phone ? { phone: payload.phone } : {}),
     });
   },
   async uploadAvatar(file: Blob | File): Promise<string> {
@@ -789,7 +791,9 @@ export const trainerApi = {
     bookingId: string;
     userId: string;
     name: string;
+    contactName: string | null;
     email: string;
+    phone: string | null;
     status: string;
     bookedAt: string;
   }>> {
@@ -801,7 +805,9 @@ export const trainerApi = {
           userId?: string;
           user_id?: string;
           name: string;
+          contactName?: string | null;
           email: string;
+          phone?: string | null;
           status: string;
           bookedAt?: string;
           booked_at?: string;
@@ -810,7 +816,9 @@ export const trainerApi = {
           bookingId: p.bookingId ?? p.id ?? "",
           userId: p.userId ?? p.user_id ?? "",
           name: p.name,
+          contactName: p.contactName ?? null,
           email: p.email,
+          phone: p.phone ?? null,
           status: p.status,
           bookedAt: p.bookedAt ?? p.booked_at ?? "",
         }));
@@ -826,7 +834,9 @@ export const trainerApi = {
             bookingId: `b-${sessionId}-${u.id}`,
             userId: u.id,
             name: `${u.firstName} ${u.lastName}`,
+            contactName: null,
             email: u.email,
+            phone: u.phone ?? null,
             status: "booked",
             bookedAt: new Date(Date.now() - (i + 1) * 86400000).toISOString(),
           };

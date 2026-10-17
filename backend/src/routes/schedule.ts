@@ -520,22 +520,38 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const rows = await queryRows(driver,
-      `SELECT u.id AS user_id, u.name AS user_name, u.email AS user_email,
-              b.id AS booking_id, b.guest_name, b.guest_phone, b.created_at AS booked_at, b.status
+      `SELECT u.id AS user_id, u.name AS user_name, u.email AS user_email, u.phone AS user_phone,
+              bk.name AS booker_name, bk.email AS booker_email, bk.phone AS booker_phone,
+              fm.full_name AS member_name,
+              b.id AS booking_id, b.guest_name, b.guest_phone, b.created_at AS booked_at, b.status,
+              b.booker_user_id AS booker_user_id
        FROM bookings AS b
        LEFT JOIN users AS u ON u.id = b.user_id
+       LEFT JOIN users AS bk ON bk.id = b.booker_user_id
+       LEFT JOIN family_members AS fm ON fm.id = b.family_member_id
        WHERE b.session_id = $sid AND b.status = "booked"
        ORDER BY b.created_at ASC LIMIT 100;`,
       { $sid: TypedValues.utf8(id) }
     );
-    const participants = rows.map((r) => ({
-      bookingId: r.booking_id ? String(r.booking_id) : null,
-      userId: r.user_id ? String(r.user_id) : null,
-      name: r.user_name ? String(r.user_name) : (r.guest_name ? String(r.guest_name) : 'Гость'),
-      email: r.user_email ? String(r.user_email) : (r.guest_phone ? String(r.guest_phone) : '—'),
-      status: r.status ? String(r.status) : 'booked',
-      bookedAt: r.booked_at ? String(r.booked_at) : null,
-    }));
+    const str = (v: unknown): string | null => (v != null && String(v) !== '' ? String(v) : null);
+    const participants = rows.map((r) => {
+      const memberName = str(r.member_name);
+      const guestName = str(r.guest_name);
+      // Запись ребёнка/родственника: контакт — тот, кто записал (родитель).
+      const viaBooker = !!memberName && !!str(r.booker_user_id);
+      const email = viaBooker ? str(r.booker_email) : str(r.user_email);
+      const phone = (viaBooker ? str(r.booker_phone) : str(r.user_phone)) ?? str(r.guest_phone);
+      return {
+        bookingId: str(r.booking_id),
+        userId: str(r.user_id),
+        name: memberName ?? str(r.user_name) ?? guestName ?? 'Гость',
+        contactName: viaBooker ? str(r.booker_name) : null,
+        email: email ?? '—',
+        phone,
+        status: str(r.status) ?? 'booked',
+        bookedAt: str(r.booked_at),
+      };
+    });
     return reply.send({ success: true, data: { participants } });
   });
 }

@@ -80,6 +80,7 @@ const updateMeOpts = {
         city: { type: 'string', maxLength: 100 },
         level: { type: 'string', maxLength: 32 },
         avatar_url: { type: 'string', maxLength: 500 },
+        phone: { type: 'string', minLength: 5, maxLength: 32, pattern: '^\\+?[0-9\\s()-]+$' },
       },
       additionalProperties: false,
     },
@@ -226,20 +227,33 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.put('/me', { ...updateMeOpts, preHandler: requireAuth }, async (request, reply) => {
-    const { name, city, level, avatar_url } = request.body as { name?: string; city?: string; level?: string; avatar_url?: string };
+    const { name, city, level, avatar_url, phone } = request.body as { name?: string; city?: string; level?: string; avatar_url?: string; phone?: string };
 
     const trimmedName = name != null ? name.trim().replace(/\s+/g, ' ') : undefined;
     if (name != null && !trimmedName) {
       return reply.status(400).send({ success: false, error: 'name must not be empty' });
     }
 
+    const trimmedPhone = phone != null ? phone.trim().replace(/\s+/g, ' ') : undefined;
+
     const driver = await getDriver();
+    if (trimmedPhone) {
+      // Телефон может быть логином (регистрация по телефону) — не даём занять чужой.
+      const taken = await queryRows(driver,
+        'SELECT id FROM users WHERE phone = $phone AND id != $id LIMIT 1;',
+        { $phone: TypedValues.utf8(trimmedPhone), $id: TypedValues.utf8(request.user.id) }
+      );
+      if (taken.length) {
+        return reply.status(409).send({ success: false, error: 'Этот телефон уже используется другим аккаунтом' });
+      }
+    }
     const now = Date.now();
     await execQuery(driver,
       `UPDATE users SET name = COALESCE($name, name), city = COALESCE($city, city),
        level = COALESCE($level, level), avatar_url = COALESCE($avatar_url, avatar_url),
+       phone = COALESCE($phone, phone),
        updated_at = $now WHERE id = $id;`,
-      { $name: optStr(trimmedName), $city: optStr(city), $level: optStr(level), $avatar_url: optStr(avatar_url), $now: TypedValues.uint64(now), $id: TypedValues.utf8(request.user.id) }
+      { $name: optStr(trimmedName), $city: optStr(city), $level: optStr(level), $avatar_url: optStr(avatar_url), $phone: optStr(trimmedPhone), $now: TypedValues.uint64(now), $id: TypedValues.utf8(request.user.id) }
     );
     return reply.send({ success: true, data: { updated: true } });
   });

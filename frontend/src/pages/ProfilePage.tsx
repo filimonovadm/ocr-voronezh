@@ -19,6 +19,7 @@ import {
   Pencil,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { isAxiosError } from "axios";
 import { useAuthStore } from "@/store/auth";
 import { familyApi, bookingsApi, consentsApi } from "@/api/endpoints";
 import type { Booking, FamilyMember } from "@/types";
@@ -85,7 +86,19 @@ export function ProfilePage() {
             {`${user.firstName} ${user.lastName}`.trim() || "Без имени"}
           </div>
           <div className="text-xs text-ink-dim mt-0.5 truncate">{user.email}</div>
-          {user.phone && <div className="text-xs text-ink-muted mt-0.5">{user.phone}</div>}
+          {user.phone ? (
+            <div className="text-xs text-ink-muted mt-0.5">{user.phone}</div>
+          ) : (
+            family.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowEditName(true)}
+                className="text-left text-[11px] text-primary mt-1 leading-snug"
+              >
+                Добавьте телефон, чтобы тренер мог сообщить об отмене тренировки
+              </button>
+            )
+          )}
           {user.role === "admin" && (
             <Link
               to="/admin"
@@ -97,7 +110,7 @@ export function ProfilePage() {
         </div>
         <button
           onClick={() => setShowEditName(true)}
-          aria-label="Редактировать имя и фамилию"
+          aria-label="Редактировать имя, фамилию и телефон"
           className="h-9 w-9 shrink-0 rounded-full bg-surface-hover border border-surface-border flex items-center justify-center text-ink-dim hover:text-primary hover:border-primary/40 transition"
         >
           <Pencil className="h-4 w-4" />
@@ -511,6 +524,7 @@ function EditNameModal({ onClose }: { onClose: () => void }) {
   const { user, updateProfile } = useAuthStore();
   const [firstName, setFirstName] = useState(user?.firstName ?? "");
   const [lastName, setLastName] = useState(user?.lastName ?? "");
+  const [phone, setPhone] = useState(user?.phone ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -533,22 +547,38 @@ function EditNameModal({ onClose }: { onClose: () => void }) {
       setError(`Имя и фамилия вместе — не длиннее ${MAX_FULL_NAME_LENGTH} символов`);
       return;
     }
+    const normalizedPhone = phone.trim().replace(/\s+/g, " ");
+    if (
+      normalizedPhone &&
+      (!/^\+?[0-9\s()-]+$/.test(normalizedPhone) || normalizedPhone.replace(/\D/g, "").length < 10)
+    ) {
+      setError("Укажите телефон в формате +7 900 123-45-67");
+      return;
+    }
 
     setError(null);
     setSaving(true);
     try {
-      await updateProfile({ firstName: first, lastName: last || undefined });
+      await updateProfile({
+        firstName: first,
+        lastName: last || undefined,
+        phone: normalizedPhone || undefined,
+      });
       toast.success("Данные обновлены");
       onClose();
-    } catch {
-      setError("Не удалось сохранить. Попробуйте ещё раз");
+    } catch (err) {
+      setError(
+        isAxiosError(err) && err.response?.status === 409
+          ? "Этот телефон уже используется другим аккаунтом"
+          : "Не удалось сохранить. Попробуйте ещё раз",
+      );
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Modal open onClose={onClose} title="Имя и фамилия">
+    <Modal open onClose={onClose} title="Личные данные">
       <form onSubmit={handleSubmit} className="space-y-3">
         <div>
           <label htmlFor="profile-first-name" className="section-label block mb-1.5">
@@ -576,6 +606,25 @@ function EditNameModal({ onClose }: { onClose: () => void }) {
             className="input-base"
             placeholder="Петров"
           />
+        </div>
+        <div>
+          <label htmlFor="profile-phone" className="section-label block mb-1.5">
+            Телефон
+          </label>
+          <input
+            id="profile-phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            maxLength={32}
+            className="input-base"
+            placeholder="+7 900 123-45-67"
+          />
+          <div className="text-[11px] text-ink-muted mt-1">
+            Тренер увидит его в списке участников и сможет связаться, если тренировку отменят
+          </div>
         </div>
 
         {error && <div className="text-xs text-danger">{error}</div>}

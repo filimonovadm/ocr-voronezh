@@ -10,6 +10,7 @@ import {
   Flame,
   ChevronRight,
   Mail,
+  Phone,
   RefreshCw,
   Pencil,
   Trash2,
@@ -334,10 +335,24 @@ export function SessionDetailPage() {
                     <Avatar firstName={first} lastName={last} size={36} />
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-ink text-sm truncate">{p.name ?? "—"}</div>
-                      <div className="flex items-center gap-1.5 text-[11px] text-ink-muted truncate">
-                        <Mail className="h-3 w-3 shrink-0" />
-                        {p.email}
-                      </div>
+                      {p.contactName && (
+                        <div className="text-[11px] text-ink-dim truncate">Родитель: {p.contactName}</div>
+                      )}
+                      {p.phone && (
+                        <a
+                          href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}
+                          className="flex items-center gap-1.5 text-[11px] text-primary truncate"
+                        >
+                          <Phone className="h-3 w-3 shrink-0" />
+                          {p.phone}
+                        </a>
+                      )}
+                      {p.email !== "—" && (
+                        <div className="flex items-center gap-1.5 text-[11px] text-ink-muted truncate">
+                          <Mail className="h-3 w-3 shrink-0" />
+                          {p.email}
+                        </div>
+                      )}
                     </div>
                     <ParticipantBadge status={p.status} />
                   </div>
