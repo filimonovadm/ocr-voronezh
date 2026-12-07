@@ -8,7 +8,8 @@
     "start": "node dist/index.js",
     "dev": "tsx watch src/index.ts",
     "migrate": "tsx src/db/migrate.ts",
-    "seed": "tsx src/seed.ts"
+    "seed": "tsx src/seed.ts",
+    "extend-schedule": "tsx src/tools/extendSchedule.ts"
   },
   "dependencies": {
     "@fastify/cors": "^9.0.1",
