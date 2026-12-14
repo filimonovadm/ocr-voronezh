@@ -141,7 +141,8 @@ jobs:
 
   smoke-test:
     name: Smoke Test (TEST)
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.60 has no chromium build for ubuntu-26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
     needs: deploy-test
     steps:
       - uses: actions/checkout@v5
