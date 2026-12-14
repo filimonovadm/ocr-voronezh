@@ -113,6 +113,8 @@ export interface TrainingSession {
   isUserWaitlisted?: boolean;
   userBookingId?: string | null;
   recurrenceId?: string;
+  status?: "active" | "cancelled";
+  cancelledAt?: string | null;
   canManage?: boolean;
 }
 

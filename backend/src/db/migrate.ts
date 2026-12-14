@@ -239,6 +239,7 @@ async function main(): Promise<void> {
         'ALTER TABLE family_members ADD COLUMN full_name Utf8;',
         'ALTER TABLE family_members ADD COLUMN birth_year Uint32;',
         'ALTER TABLE bookings ADD COLUMN family_member_id Utf8;',
+        'ALTER TABLE sessions ADD COLUMN cancelled_at Uint64;',
       ];
       for (const alter of alterStatements) {
         try {

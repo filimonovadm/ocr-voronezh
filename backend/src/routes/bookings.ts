@@ -228,7 +228,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
     const driver = await getDriver();
     const rows = await queryRows(driver,
       `SELECT b.id, b.status, b.rating, b.review, b.created_at, b.family_member_id,
-              s.id AS session_id, s.title, s.start_time, s.duration_minutes, s.discipline, s.difficulty, s.city,
+              s.id AS session_id, s.status AS session_status, s.cancelled_at AS session_cancelled_at, s.title, s.start_time, s.duration_minutes, s.discipline, s.difficulty, s.city,
               t.name AS trainer_name, t.photo_url AS trainer_photo,
               v.name AS venue_name, v.address AS venue_address,
               fm.full_name AS family_member_name

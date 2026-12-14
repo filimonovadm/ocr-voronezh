@@ -461,32 +461,45 @@ export async function scheduleRoutes(app: FastifyInstance): Promise<void> {
 
     const recurrenceId = sessionRows[0].recurrence_id ? String(sessionRows[0].recurrence_id) : null;
 
+    let sessionIds = [id];
     if (scope === 'series' && recurrenceId) {
       const seriesRows = await queryRows(driver,
         `SELECT id FROM sessions WHERE recurrence_id = $rid AND status = "active";`,
         { $rid: TypedValues.utf8(recurrenceId) }
       );
-      if (seriesRows.length > 0) {
-        const cancelParams: Record<string, Ydb.ITypedValue> = {};
-        const idRefs: string[] = [];
-        for (let i = 0; i < seriesRows.length; i++) {
-          const paramName = `$cid_${i}`;
-          cancelParams[paramName] = TypedValues.utf8(String(seriesRows[i].id));
-          idRefs.push(paramName);
-        }
-        await execQuery(driver,
-          `UPDATE sessions SET status = "cancelled" WHERE id IN (${idRefs.join(', ')});`,
-          cancelParams
-        );
-      }
-      return reply.send({ success: true, data: { cancelled: seriesRows.length } });
+      sessionIds = seriesRows.map((row) => String(row.id));
+    }
+    if (sessionIds.length === 0) {
+      return reply.send({ success: true, data: { cancelled: 0, bookings_cancelled: 0 } });
     }
 
-    await execQuery(driver,
-      `UPDATE sessions SET status = "cancelled" WHERE id = $id;`,
-      { $id: TypedValues.utf8(id) }
+    const cancelParams: Record<string, Ydb.ITypedValue> = {};
+    const idRefs: string[] = [];
+    for (let i = 0; i < sessionIds.length; i++) {
+      const paramName = `$cid_${i}`;
+      cancelParams[paramName] = TypedValues.utf8(sessionIds[i]);
+      idRefs.push(paramName);
+    }
+
+    const affected = await queryRows(driver,
+      `SELECT COUNT(*) AS cnt FROM bookings
+       WHERE session_id IN (${idRefs.join(', ')}) AND (status = "booked" OR status = "waitlisted");`,
+      cancelParams
     );
-    return reply.send({ success: true, data: { cancelled: 1 } });
+    await execQuery(driver,
+      `UPDATE sessions SET status = "cancelled", cancelled_at = $now WHERE id IN (${idRefs.join(', ')});
+       UPDATE bookings SET status = "cancelled"
+       WHERE session_id IN (${idRefs.join(', ')}) AND (status = "booked" OR status = "waitlisted");`,
+      { ...cancelParams, $now: TypedValues.uint64(Date.now()) }
+    );
+    const bookingsCancelled = Number(affected[0]?.cnt ?? 0);
+    request.log.info({
+      event: 'session_cancelled',
+      session_ids: sessionIds.length,
+      bookings_cancelled: bookingsCancelled,
+      caller_user_id: actor.userId,
+    }, 'session cancelled');
+    return reply.send({ success: true, data: { cancelled: sessionIds.length, bookings_cancelled: bookingsCancelled } });
   });
 
   app.get('/:id/participants', { preHandler: requireActor(['trainer', 'admin']) }, async (request, reply) => {

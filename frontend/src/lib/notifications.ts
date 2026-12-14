@@ -82,6 +82,19 @@ function bookingNotification(booking: Booking): AppNotification | null {
   const name = who(booking);
   const base = { id: `booking:${booking.id}:${booking.status}`, at: booking.createdAt, link };
 
+  if (booking.session?.status === "cancelled") {
+    return {
+      id: `session-cancelled:${booking.id}`,
+      at: booking.session.cancelledAt ?? booking.createdAt,
+      link,
+      type: "system",
+      title: "Тренировка отменена",
+      body: name
+        ? `Тренировка ${target}, на которую записан(а) ${name.trim()}, отменена`
+        : `Тренировка ${target} отменена. Запись снята автоматически`,
+    };
+  }
+
   switch (booking.status) {
     case "booked":
       return {
@@ -129,7 +142,7 @@ function bookingNotification(booking: Booking): AppNotification | null {
 
 function reminderNotification(booking: Booking, now: Date): AppNotification | null {
   const session = booking.session;
-  if (!session || booking.status !== "booked") return null;
+  if (!session || booking.status !== "booked" || session.status === "cancelled") return null;
 
   const startsAt = new Date(session.startsAt).getTime();
   if (Number.isNaN(startsAt)) return null;

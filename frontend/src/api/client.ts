@@ -114,6 +114,8 @@ function normalizeBooking(b: Record<string, unknown>): Record<string, unknown> {
       city: b.city,
       startsAt: b.start_time ? new Date(Number(b.start_time)).toISOString() : b.startsAt,
       durationMin: b.duration_minutes ?? b.durationMin,
+      status: b.session_status ?? "active",
+      cancelledAt: b.session_cancelled_at ? new Date(Number(b.session_cancelled_at)).toISOString() : null,
       trainer: b.trainer_name ? {
         id: b.trainer_id ?? null,
         firstName: (b.trainer_name as string).split(" ")[0] ?? "",
