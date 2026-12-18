@@ -5,7 +5,7 @@
 ## Проект
 
 Web-клон iOS-приложения Hero League Training (фитнес-бронирование, Воронеж).
-GitHub: https://github.com/filimonovadm/heroleaguetraining (приватный)
+GitHub: https://github.com/filimonovadm/ocr-voronezh (приватный)
 
 ## Стек
 

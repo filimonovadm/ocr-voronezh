@@ -1,5 +1,5 @@
 {
-  "name": "heroleaguetraining",
+  "name": "ocr-voronezh",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
@@ -8,15 +8,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/filimonovadm/heroleaguetraining.git"
+    "url": "git+https://github.com/filimonovadm/ocr-voronezh.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/filimonovadm/heroleaguetraining/issues"
+    "url": "https://github.com/filimonovadm/ocr-voronezh/issues"
   },
-  "homepage": "https://github.com/filimonovadm/heroleaguetraining#readme",
+  "homepage": "https://github.com/filimonovadm/ocr-voronezh#readme",
   "devDependencies": {
     "@playwright/test": "^1.60.0"
   }
