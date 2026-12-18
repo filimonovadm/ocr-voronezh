@@ -1,8 +1,8 @@
-# Hero League Training — Technical Specification
+# OCR Воронеж — Technical Specification
 
 ## Overview
 
-Web application for booking fitness training sessions at Hero League (Герои Лиги) in Voronezh. Clone of the iOS app `id1550743771` built as a full-stack web app hosted on Yandex Cloud.
+Web application for booking obstacle course racing (OCR) training sessions in Voronezh: schedule, bookings, subscriptions, trainer profiles, club news and an admin panel. A full-stack web app hosted on Yandex Cloud.
 
 **Live URLs:**
 - Frontend: https://heroleaguetraining.website.yandexcloud.net/

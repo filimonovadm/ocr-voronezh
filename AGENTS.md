@@ -1,11 +1,11 @@
-# Hero League Training — Agent Context
+# OCR Воронеж — Agent Context
 
 Этот файл читается AI-агентом в начале каждой сессии. Содержит публичную инфраструктурную информацию без секретов.
 
 ## Проект
 
-Web-клон iOS-приложения Hero League Training (фитнес-бронирование, Воронеж).
-GitHub: https://github.com/filimonovadm/ocr-voronezh (приватный)
+OCR Воронеж — веб-приложение для записи на тренировки по бегу с препятствиями (OCR) в Воронеже: расписание, бронирование занятий, абонементы, профили тренеров, новости клуба и админ-панель. Полноценное full-stack приложение на Yandex Cloud.
+GitHub: https://github.com/filimonovadm/ocr-voronezh
 
 ## Стек
 
@@ -65,7 +65,7 @@ CI сначала деплоит в TEST, прогоняет smoke, ждёт р�
 
 > **Устаревший ресурс**: bucket `heroleaguetraining` в TEST-фолдере — legacy, больше не используется (public read). Домен `heroleaguetraining.website.yandexcloud.net` заброшен.
 
-Общее: YDB endpoint `grpcs://ydb.serverless.yandexcloud.net:2135`. SA key file `/Users/user/Projects/heroleaguetraining/sa-key.json` (gitignored, ключ от TEST-SA).
+Общее: YDB endpoint `grpcs://ydb.serverless.yandexcloud.net:2135`. SA key file `./sa-key.json` (gitignored, ключ от TEST-SA).
 
 ## Секреты
 
@@ -215,7 +215,7 @@ aws s3 cp dist/index.html s3://<BUCKET>/index.html \
 cd backend
 # YDB_DATABASE: prod /ru-central1/b1gmj6o3ob3p00n5d04v/etnosu397613r36883k0
 #               test /ru-central1/b1g0og5epa4gl51a0d7f/etnoea69uj9t96r28gsg
-SA_KEY_FILE=/Users/user/Projects/heroleaguetraining/sa-key.json \
+SA_KEY_FILE=./sa-key.json \
 YDB_ENDPOINT=grpcs://ydb.serverless.yandexcloud.net:2135 \
 YDB_DATABASE=<...> \
 node dist/db/migrate.js
