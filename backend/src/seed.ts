@@ -4,6 +4,13 @@ import { getDriver } from './db/client';
 import { optStr, optJson, optUint32 } from './db/params';
 
 async function seed(): Promise<void> {
+  // The seed creates demo accounts with a known password (password123).
+  // Never run it against production unless explicitly forced.
+  if (process.env.NODE_ENV === 'production' && process.env.SEED_ALLOW_PRODUCTION !== 'true') {
+    console.error('Refusing to seed: NODE_ENV=production. Set SEED_ALLOW_PRODUCTION=true to override.');
+    process.exit(1);
+  }
+
   const driver = await getDriver();
   const now = Date.now();
   const passwordHash = await bcrypt.hash('password123', 10);

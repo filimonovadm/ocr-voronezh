@@ -13,6 +13,9 @@ const schema = z.object({
 });
 type LoginForm = z.infer<typeof schema>;
 
+// Demo credentials are shown only in mock mode (never in a real backend build).
+const USE_MOCK = (import.meta.env.VITE_USE_MOCK || "true") !== "false";
+
 export function LoginPage() {
   const navigate = useNavigate();
   const login = useAuthStore((s) => s.login);
@@ -123,14 +126,16 @@ export function LoginPage() {
           </div>
         </form>
 
-        <div className="mt-auto pt-8 text-center">
-          <div className="text-[10px] uppercase tracking-[0.2em] text-ink-muted mb-2">DEMO ДОСТУП</div>
-          <div className="text-xs text-ink-dim space-y-0.5">
-            <div>Пользователь: <span className="text-ink font-mono">user@example.com / password123</span></div>
-            <div>Тренер: <span className="text-ink font-mono">trainer@heroleague.ru / password123</span></div>
-            <div>Админ: <span className="text-ink font-mono">admin@heroleague.ru / password123</span></div>
+        {USE_MOCK && (
+          <div className="mt-auto pt-8 text-center">
+            <div className="text-[10px] uppercase tracking-[0.2em] text-ink-muted mb-2">DEMO ДОСТУП</div>
+            <div className="text-xs text-ink-dim space-y-0.5">
+              <div>Пользователь: <span className="text-ink font-mono">user@example.com / password123</span></div>
+              <div>Тренер: <span className="text-ink font-mono">trainer@heroleague.ru / password123</span></div>
+              <div>Админ: <span className="text-ink font-mono">admin@heroleague.ru / password123</span></div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
