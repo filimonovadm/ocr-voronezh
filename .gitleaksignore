@@ -1,0 +1,5 @@
+# Reviewed false positives (see `gitleaks git . -v`):
+# Terraform reference to a variable, not a value
+b7fef320c00e53f4eb8331a219aa33a5e29cff6a:terraform/prod/resources.tf:generic-api-key:91
+# Static access key ID only (no secret part); removed from the file since
+64a2cf9cc88171d4b59c9c53ba7c010832b2cab6:.env.example:generic-api-key:12
