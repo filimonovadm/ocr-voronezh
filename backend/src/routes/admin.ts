@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import bcrypt from 'bcryptjs';
 import { TypedValues, Ydb } from 'ydb-sdk';
 import { getDriver } from '../db/client';
-import { requireAdmin, requireAuth } from '../middleware/auth';
+import { requireAdmin } from '../middleware/auth';
 import { optStr } from '../db/params';
 import { queryRows, execQuery } from '../db/helpers';
 import { normalizeEmail } from '../utils/email';
@@ -711,7 +711,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return reply.send({ success: true, data: { id, role } });
   });
 
-  app.get('/stats', { preHandler: requireAuth }, async (request, reply) => {
+  app.get('/stats', { preHandler: requireAdmin }, async (request, reply) => {
     const driver = await getDriver();
     const ts = TypedValues.uint64(new Date().setHours(0, 0, 0, 0));
 
