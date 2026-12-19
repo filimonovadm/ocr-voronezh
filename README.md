@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="frontend/public/icon-512.png" alt="OCR Воронеж" width="180">
+</p>
+
 # OCR Воронеж
 
 Веб-приложение для записи на тренировки по бегу с препятствиями (OCR) в Воронеже:
