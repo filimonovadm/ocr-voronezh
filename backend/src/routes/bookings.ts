@@ -87,7 +87,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
     // Consent recording for guest bookings: a separate, non-transactional query, written BEFORE
     // any booking logic. Deliberately NOT folded into the withSession block below that does the
     // read-modify-write over sessions.spots_taken — that block has a known pre-existing oversell
-    // race (see AGENTS.md Security Notes) and widening its window is out of scope here.
+    // race and widening its window is out of scope here.
     if (isGuest) {
       const now = Date.now();
       const consentContext = contextFromRequest(request, null, 'guest', 'web_guest_booking', bookingId);

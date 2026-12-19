@@ -86,3 +86,6 @@ CLAUDE.md
 
 # YC support ticket (local notes)
 YC-SUPPORT-TICKET.md
+
+# Local agent context with environment IDs
+AGENTS.local.md
